@@ -273,6 +273,12 @@ kbd {
   .keypad { bottom: max(8px, min(calc(var(--dock, 80px) + 12px), calc(100% - 172px - 112px))); }
   .kp-open .score::after { height: 182px; }
   .sync-panel { max-height: 52vh; overflow-y: auto; }
+  /* Clear of the notch. */
+  .topbar, .toolbar, .sync-panel, .player { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  .keypad { right: max(12px, env(safe-area-inset-right)); }
+  .sync-open .keypad, .sync-open.kp-open .score::after { display: none; }
+  #dlg-library form { overflow-y: auto; }
+  .lib-list { flex: none; max-height: none; }
 }
 
 .noscript { padding: 20px; }

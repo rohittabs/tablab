@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="TabLab" width="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="TabLab" width="360">
+  </picture>
 </p>
 
 <p align="center"><strong>A simple, free tab editor for guitar and ukulele students.</strong><br>
@@ -11,6 +14,12 @@ Write tabs with keyboard shortcuts, sync a backing track, change tempo, and prac
 
 TabLab runs in the browser. There is nothing to install and no account to make. Your songs are saved in your own browser, and nothing is sent to a server.
 
+<p align="center">
+  <img src="assets/themes/classic.webp" alt="The Classic theme: a tab on a clean white page" width="32%">
+  <img src="assets/themes/stage.webp" alt="The On Stage theme: strings of light over a crowd in red light" width="32%">
+  <img src="assets/themes/retro.webp" alt="The Retro theme: a green screen and six pedals on a rug" width="32%">
+</p>
+
 ## What it can do
 
 - **Guitar and ukulele tabs.** Six string guitar (standard, drop D, open tunings and more) and four string ukulele (high G, low G, D tuning, baritone), or a custom tuning where you pick the note of each string. A capo on any fret up to 12, and a key signature.
@@ -21,7 +30,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
 - **Loops.** Loop the current bar or any selection to practice a tricky part.
 - **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them.
-- **Light and dark mode.** Follows your system setting until you pick one.
+- **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
 - **Export.** Download a plain text tab, copy it, print it or save it as a PDF, or save the song as a `.tablab` file to share with your teacher or friends.
 - **Works offline.** After the first visit, TabLab opens without an internet connection. It can also be installed as an app from the browser menu.
 
@@ -57,6 +66,9 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 | `L` `M` `C` | Loop, metronome, count-in |
 | `[` `]` | Practice speed slower or faster |
 | `Shift` + `N` | Show or hide standard notation above the tab |
+| `W` | On Stage and Retro: write the tab, or back to playing |
+| `1` to `6` | Retro: the six pedals |
+| `Page Down` `Page Up` | On Stage and Retro: play and loop, for a Bluetooth foot pedal |
 | `Ctrl` + `Z` / `Ctrl` + `Y` | Undo and redo |
 | `Ctrl` + `C` `X` `V` | Copy, cut and paste |
 | `Ctrl` + `S` | Download the song file |
@@ -102,7 +114,7 @@ npm test            # unit tests (Node.js only)
 npm run test:e2e    # browser tests in Chromium (run `npx playwright install chromium` once first)
 ```
 
-The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), backing track loading, auto sync, dragging bar lines, that the recording and the tab play together, the layout on phones, printing, the notation view, key signatures and custom tunings.
+The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), backing track loading, auto sync, dragging bar lines, that the recording and the tab play together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes.
 
 ## Browser support
 
@@ -118,16 +130,20 @@ A `.tablab` file is JSON: the song settings (instrument, tuning, capo, key signa
 index.html            the app page
 about.html            everything TabLab does, as a page of slides
 slides.html           the two minute tour
-css/theme.css         colours for light and dark mode, and how tabs are drawn
+css/theme.css         fonts, the colours of every theme, and how tabs are drawn
 css/styles.css        the app's layout, and printing
-css/tour.css          the About page and the tour
+css/looks.css         the theme picker and the About window
+css/stage.css         the On Stage theme
+css/retro.css         the Retro theme
+css/tour.css          the About page and the tour, and tour-looks.css for On Stage and Retro
 js/main.js            connects the editor, the player and the page
 js/tour.js            the About page and the tour: slides, and examples drawn by the tab renderer
 js/core/              song data, timing and sync maths, text tab export
 js/ui/                editor commands, tab and notation drawing, saving, waveform panel
+js/looks/             the themes: the stage, the pedals, and switching between them
 js/audio/             sound engine, plucked string synthesis, beat detection
 examples/             example songs
-assets/               logo, app icons, and the license of the music font
+assets/               logo, app icons, pictures of the themes, and the fonts with their licenses
 tests/                unit tests and browser tests
 tools/                local server, example, image and music symbol generators
 ```
@@ -137,3 +153,5 @@ tools/                local server, example, image and music symbol generators
 [MIT](LICENSE). The example songs are original pieces written for TabLab and may be used freely.
 
 The music symbols in the notation view (clef, noteheads, rests, flags, sharps, flats and naturals) are outlines from the [Noto Music](https://fonts.google.com/noto/specimen/Noto+Music) font, copyright The Noto Project Authors, used under the [SIL Open Font License 1.1](assets/fonts/NotoMusic-OFL.txt). `tools/make-glyphs.mjs` extracts them into `js/ui/glyphs.js`.
+
+The fonts of On Stage and Retro are in `assets/fonts`, converted to WOFF2 and cut down to the characters TabLab needs: [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker), copyright 2010 Font Diner, Inc, under the [Apache License 2.0](assets/fonts/PermanentMarker-LICENSE.txt); [Shrikhand](https://fonts.google.com/specimen/Shrikhand), copyright 2015 Jonny Pinhorn, under the [SIL Open Font License 1.1](assets/fonts/Shrikhand-OFL.txt); and [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed), copyright 2017 The Barlow Project Authors, under the [SIL Open Font License 1.1](assets/fonts/BarlowCondensed-OFL.txt).

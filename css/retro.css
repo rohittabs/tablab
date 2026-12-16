@@ -1,0 +1,347 @@
+/* Retro: a cream music box with a green screen, rubber keys, and six pedals on a woven rug.
+   js/looks/retro.js draws the screen and the rug, and sets --lcd, --lcd2, --floor and --grain. */
+
+html[data-look="retro"] { background: var(--floor); }
+[data-look="retro"] body {
+  display: grid;
+  grid-template: "top board" auto "tools board" auto "view board" minmax(0, 1fr) "sync board" auto "player board" auto / minmax(0, 1fr) clamp(330px, 32vw, 520px);
+  column-gap: 30px;
+  padding: max(34px, env(safe-area-inset-top)) max(40px, env(safe-area-inset-right)) max(42px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+  background: none;
+  font-family: var(--num);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+[data-look="retro"][data-view="write"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "player" auto / minmax(0, 1fr); }
+[data-look="retro"] :focus-visible { outline-width: 3px; outline-offset: 3px; }
+
+/* Every box is lit by one lamp, high on the left. The case of the screen is drawn behind its parts. */
+.box, [data-look="retro"] body::before {
+  --hi: color-mix(in oklab, var(--c), #fff 24%);
+  --lo: color-mix(in oklab, var(--c), #000 22%);
+  --wall: color-mix(in oklab, var(--c), #000 48%);
+  position: relative;
+  border-radius: 22px;
+  background: var(--grain, linear-gradient(transparent, transparent)), radial-gradient(130% 90% at 14% 0%, rgb(255 255 255 / 34%), rgb(255 255 255 / 0%) 52%), linear-gradient(158deg, var(--hi), var(--c) 38%, var(--lo));
+  box-shadow: inset 2px 2px 1.5px rgb(255 255 255 / 60%), inset 5px 6px 10px rgb(255 255 255 / 18%), inset -3px -4px 7px rgb(0 0 0 / 30%), 0 0 0 1px var(--wall), 1px 9px 0 var(--wall), 4px 15px 9px rgb(0 0 0 / 42%), 12px 28px 34px rgb(0 0 0 / 50%);
+}
+[data-look="retro"] body::before { --c: var(--case); content: ""; position: static; grid-area: top / top / player / player; border-radius: 28px; }
+
+/* ------------------------------------------------------------------ the rug */
+.floor { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+.floor canvas, .floor svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.floor svg { z-index: 2; transition: opacity .25s; }
+.floor svg path { fill: none; stroke-linecap: round; }
+.roll { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 56px; opacity: 0; box-shadow: 18px 0 30px rgb(0 0 0 / 50%); }
+[data-view="write"] .floor svg { display: none; }
+
+/* ------------------------------------------------------------------ rubber keys, with their names printed below */
+[data-look="retro"] :is(.tb, .pbtn) { --key: #f6f2e8; --on: var(--ink); flex-direction: column; justify-content: flex-start; gap: 6px; min-width: 52px; width: auto; height: auto; padding: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--ink); font: 600 15px/1 var(--num); white-space: nowrap; }
+[data-look="retro"] :is(.tb, .pbtn) > .ic, [data-look="retro"] .step { width: 48px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; background: var(--sheen), var(--key); color: var(--on); box-shadow: var(--up); transition: transform .06s, box-shadow .06s; }
+[data-look="retro"] :is(.tb, .pbtn):active > .ic, [data-look="retro"] .step:active { transform: translateY(2px); box-shadow: var(--down); }
+[data-look="retro"] :is(.tb, .pbtn)[aria-pressed="true"] { --key: #14706f; --on: #fff; background: none; color: var(--ink); }
+[data-look="retro"] :is(.tb, .pbtn)[aria-pressed="true"] > .ic { --sheen: linear-gradient(transparent, transparent); transform: translateY(1px); box-shadow: var(--down); }
+[data-look="retro"] :is(.tb, .pbtn) > .ic .icon { width: 21px; height: 21px; }
+[data-look="retro"] .tb .lbl { display: inline; }
+[data-look="retro"] #btn-help::after { content: "Help"; }
+[data-look="retro"] #btn-rewind::after { content: "Start"; }
+[data-look="retro"] #btn-mixer::after { content: "Volume"; }
+@media (hover: hover) {
+  [data-look="retro"] :is(.tb, .pbtn):hover > .ic, [data-look="retro"] :is(.step, .tool, .keys button):hover { filter: brightness(1.05); }
+  .pedal:hover { filter: brightness(1.06); }
+}
+
+/* ------------------------------------------------------------------ the plate above the screen */
+[data-look="retro"] .topbar { grid-area: top; z-index: 4; gap: 18px; min-height: 0; padding: 15px 28px 12px 30px; background: none; border: 0; }
+[data-look="retro"] .brand { color: var(--accent-2); border-radius: 6px; }
+[data-look="retro"] .brand-mark { display: none; }
+[data-look="retro"] .wordmark { display: block; font: 400 33px/1 var(--name); letter-spacing: 0; }
+[data-look="retro"] .wordmark-lab { background: none; color: inherit; }
+/* The title is on a strip from a label maker. */
+[data-look="retro"] .song-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; }
+[data-look="retro"] .song-title { width: 100%; min-width: 0; max-width: 460px; height: 36px; padding: 0 13px; border: 0; border-radius: 3px; background: linear-gradient(180deg, rgb(255 255 255 / 22%), rgb(255 255 255 / 0%) 18% 82%, rgb(0 0 0 / 30%)), #23262b; box-shadow: 0 1px 3px rgb(0 0 0 / 45%); color: #fff; font: 700 23px/1 var(--num); text-shadow: 0 1px 2px rgb(0 0 0 / 70%); }
+[data-look="retro"] .song-title::placeholder { color: rgb(255 255 255 / 70%); }
+[data-look="retro"] .song-title:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+[data-look="retro"] .song-chip { grid-column: 1; justify-self: start; max-width: 100%; min-height: 24px; border: 0; padding: 0 13px; background: none; color: var(--muted); font-size: 16px; }
+[data-look="retro"] .song-chip:hover { color: var(--ink); text-decoration: underline; }
+[data-look="retro"] .top-actions { gap: 6px; }
+[data-look="retro"] :is(#btn-theme, #btn-library, .top-actions .sep) { display: none; }
+[data-look="retro"] .menu { border: 0; border-radius: 14px; padding: 9px; background: var(--surface); box-shadow: 0 0 0 1px rgb(60 50 40 / 45%), 0 14px 34px rgb(0 0 0 / 45%); }
+[data-look="retro"] .menu > button { min-height: 44px; font-size: 18px; }
+[data-look="retro"] .mixer { right: auto; left: 50%; min-width: 290px; transform: translateX(-50%); }
+[data-look="retro"] .mixer label { min-height: 40px; font-size: 17px; }
+
+/* ------------------------------------------------------------------ the screen */
+[data-look="retro"] .view { --bezel: 15px; grid-area: view; margin: 0 24px; padding: var(--bezel); border-radius: 16px; background: #111316; box-shadow: inset 0 3px 8px #000, 0 1px 0 rgb(255 255 255 / 85%), 0 -1px 0 rgb(0 0 0 / 30%); }
+[data-look="retro"] .view::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(118deg, rgb(255 255 255 / 17%) 0 14%, rgb(255 255 255 / 5%) 14.2% 27%, rgb(255 255 255 / 0%) 27.2%); }
+[data-look="retro"] #show { inset: var(--bezel); border-radius: 6px; overflow: hidden; background: radial-gradient(130% 120% at 26% 6%, color-mix(in oklab, var(--lcd), #fff 34%), var(--lcd) 42%, var(--lcd2) 100%); box-shadow: inset 0 4px 12px rgb(0 0 0 / 40%), inset 0 0 0 1px rgb(0 0 0 / 35%); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; transition: filter .12s; }
+[data-look="retro"] #show:focus-visible { box-shadow: inset 0 4px 12px rgb(0 0 0 / 40%), 0 0 0 2px var(--lcd); }
+[data-look="retro"] #show canvas { --in: 10px; position: absolute; inset: var(--in); width: calc(100% - 2 * var(--in)); height: calc(100% - 2 * var(--in)); }
+
+/* Writing: the tab itself is on the screen, dark on the same colour, under a fine grid of dots. */
+[data-look="retro"] .score { border-radius: 6px; background: var(--lcd); color: var(--dots); scrollbar-color: rgb(22 28 16 / 60%) transparent; }
+[data-look="retro"] .score:focus-visible { box-shadow: 0 0 0 2px var(--lcd); }
+[data-look="retro"] .paper, [data-look="retro"] .score:focus-visible .paper { border: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-look="retro"][data-view="write"] .view::before { --line: color-mix(in srgb, var(--lcd) 30%, transparent); content: ""; position: absolute; z-index: 2; inset: var(--bezel); border-radius: 6px; pointer-events: none; background: repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 3px), radial-gradient(130% 120% at 26% 6%, rgb(255 255 255 / 14%), rgb(255 255 255 / 0%) 42%, rgb(0 0 0 / 9%)); box-shadow: inset 0 4px 12px rgb(0 0 0 / 40%), inset 0 0 0 1px rgb(0 0 0 / 35%); }
+[data-look="retro"] .print-title { font: 700 31px/1.1 var(--num); letter-spacing: 0; }
+[data-look="retro"] .print-sub { font-size: 17px; }
+
+[data-look="retro"] .toolbar { grid-area: tools; z-index: 3; gap: 8px 12px; padding: 0 28px 12px; background: none; border: 0; }
+[data-look="retro"] .group { gap: 5px; padding: 5px; border-radius: 13px; background: rgb(60 50 40 / 13%); }
+[data-look="retro"] .tool { --key: #f6f2e8; min-width: 36px; height: 34px; border-radius: 9px; background: var(--sheen), var(--key); box-shadow: var(--up); }
+[data-look="retro"] .tool.txt { font-size: 17px; }
+[data-look="retro"] .tool:hover { background: var(--sheen), var(--key); }
+[data-look="retro"] .tool:is(.active, [aria-pressed="true"]) { --key: #14706f; --sheen: linear-gradient(transparent, transparent); color: #fff; box-shadow: var(--down); }
+[data-look="retro"] .status { flex: 1 1 0; min-width: 0; text-align: right; font-size: 16px; }
+
+/* ------------------------------------------------------------------ the plate below the screen */
+[data-look="retro"] .player { grid-area: player; flex-wrap: nowrap; gap: 10px; padding: 14px 28px 13px 30px; background: none; border: 0; }
+[data-look="retro"] .pgroup, [data-look="retro"] .pgroup.tempo { gap: 10px; }
+[data-look="retro"] .player .lbl { display: inline; }
+[data-look="retro"] .pbtn.wide { font-size: 15px; font-weight: 600; }
+[data-look="retro"] .pbtn.play { --key: #c62a1d; --on: #fff; }
+[data-look="retro"] .pbtn.play > .ic { width: 66px; }
+/* Red numbers behind dark glass. */
+[data-look="retro"] .player .field { flex-direction: column; gap: 6px; color: var(--ink); font-size: 15px; line-height: 1; }
+[data-look="retro"] .tempo input[type="number"], [data-look="retro"] .speed output { width: 64px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: #1c0504; box-shadow: inset 0 2px 4px #000, 0 1px 0 rgb(255 255 255 / 55%), 0 0 0 2px rgb(0 0 0 / 50%); color: #ff7350; font: 700 25px/34px var(--num); text-align: center; text-shadow: 0 0 9px rgb(255 64 34 / 80%); appearance: textfield; }
+[data-look="retro"] .tempo input[type="number"]::-webkit-inner-spin-button { display: none; }
+[data-look="retro"] .tempo input[type="number"]:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
+[data-look="retro"] .speedbox { display: flex; gap: 8px; }
+[data-look="retro"] .player .speed { flex-direction: column-reverse; }
+[data-look="retro"] .speed :is(input, output span) { display: none; }
+[data-look="retro"] .speed output { min-width: 0; }
+[data-look="retro"] .step { position: relative; width: 40px; min-width: 40px; font-size: 25px; line-height: 30px; }
+[data-look="retro"] .step::after { content: ""; position: absolute; inset: -5px -2px; }
+[data-look="retro"] .position { align-self: flex-start; color: var(--ink); font-size: 17px; line-height: 34px; }
+[data-look="retro"][data-view="show"] .player :is(.play, #btn-loop, #btn-metronome, .speedbox, .views) { display: none; }
+[data-look="retro"][data-view="write"] .beats { display: none; }
+[data-look="retro"] .views { margin-left: 14px; }
+.beats { display: flex; align-self: flex-start; align-items: center; gap: 15px; height: 34px; margin-left: 8px; }
+.led { flex: none; width: 17px; height: 17px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, rgb(255 255 255 / 75%) 0 9%, rgb(255 255 255 / 0%) 26%), radial-gradient(circle at 50% 60%, #8f1a14, #4a0a08 75%); box-shadow: 0 0 0 2.5px #b9bdc1, 0 0 0 3.5px rgb(0 0 0 / 40%), 0 2px 3px 3px rgb(0 0 0 / 25%); }
+.led.on { background: radial-gradient(circle at 42% 38%, #fff 0 12%, #ffb3a1 26%, #ff3a22 62%, #e01a0a); box-shadow: 0 0 0 2.5px #d8cfca, 0 0 0 3.5px rgb(0 0 0 / 40%), 0 0 14px 5px rgb(255 64 34 / 75%), 0 0 42px 16px rgb(255 64 34 / 40%); }
+
+/* ------------------------------------------------------------------ backing track */
+[data-look="retro"] .sync-panel { grid-area: sync; padding: 14px 28px 0; background: none; border: 0; }
+[data-look="retro"] .wave { box-shadow: 0 0 0 1px rgb(60 50 40 / 35%); }
+[data-look="retro"] .btn { min-height: 40px; border-color: transparent; background: var(--sheen), #f6f2e8; box-shadow: var(--up); font-size: 17px; }
+[data-look="retro"] .btn:active { box-shadow: var(--down); transform: translateY(1px); }
+[data-look="retro"] .btn.primary { background: #c62a1d; color: #fff; }
+[data-look="retro"] .btn.ghost { background: none; box-shadow: none; }
+[data-look="retro"] :is(.sync-row.small, .hint, .sync-panel .field) { font-size: 16px; }
+
+/* ------------------------------------------------------------------ the pedals */
+.board { grid-area: board; display: grid; gap: 30px 26px; grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
+[data-view="write"] .board { display: none; }
+.pedal { container-type: size; --ink: var(--cream); color: var(--ink); transition: transform .09s; }
+.pedal.hit { transform: translateY(5px); box-shadow: inset 2px 2px 1.5px rgb(255 255 255 / 60%), inset -3px -4px 7px rgb(0 0 0 / 30%), 0 0 0 1px var(--wall), 1px 4px 0 var(--wall), 3px 8px 6px rgb(0 0 0 / 45%), 8px 16px 20px rgb(0 0 0 / 45%); }
+.stomp { position: absolute; inset: 0; z-index: 2; border: 0; padding: 0; border-radius: inherit; background: none; touch-action: manipulation; }
+.board :focus-visible { outline-color: #fff; }
+.pedal > :not(.stomp, .knob, .art), .art > svg { pointer-events: none; }
+.pname { position: absolute; left: 0; right: 0; bottom: 34cqh; text-align: center; font: 400 min(16cqw, 14cqh)/1 var(--name); white-space: nowrap; }
+.art { position: absolute; left: 50%; top: 6cqh; width: min(84cqw, 65.7cqh); aspect-ratio: 200 / 140; transform: translateX(-50%); }
+.art > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sw { position: absolute; left: 50%; bottom: 6cqh; width: 25cqh; height: 25cqh; margin-left: -12.5cqh; border-radius: 50%; background: conic-gradient(from 20deg, #fbfcfc, #8d9297, #eceef0, #777c82, #fbfcfc, #989da2, #fbfcfc); box-shadow: 0 0 0 1px rgb(0 0 0 / 35%), 2px 4px 5px rgb(0 0 0 / 50%); }
+.sw::before { content: ""; position: absolute; inset: 7%; clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); background: linear-gradient(135deg, #fff, #a5aaaf 42%, #5d6268 60%, #dfe2e4); }
+.sw i { position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle at 36% 28%, #fff 0 8%, #e9ebed 20%, #aeb3b8 46%, #646a70 74%, #34383d 90%, #a5aaae); box-shadow: 1px 3px 5px rgb(0 0 0 / 65%), 0 0 0 1px rgb(0 0 0 / 30%); transition: transform .07s; }
+.hit .sw i { transform: translateY(1px) scale(.9); box-shadow: 0 1px 1px rgb(0 0 0 / 70%), 0 0 0 1px rgb(0 0 0 / 40%); }
+.pedal > .led { position: absolute; left: 11cqw; bottom: calc(18.5cqh - 8px); }
+.dots { position: absolute; right: 6cqw; bottom: calc(18.5cqh - 14px); width: min(50px, 24cqw); height: 28px; border-radius: 5px; background: #1c0504; box-shadow: inset 0 2px 4px #000, 0 1px 0 rgb(255 255 255 / 35%), 0 0 0 2px rgb(0 0 0 / 50%); }
+
+[data-pedal="go"] { --c: #da2f22; }
+[data-pedal="go"]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: repeating-conic-gradient(from 3.75deg, rgb(255 214 120 / 34%) 0 7.5deg, rgb(255 214 120 / 0%) 7.5deg 15deg); mask: radial-gradient(farthest-side, #000 40%, rgb(0 0 0 / 35%)); }
+.dome { position: absolute; left: 50%; top: 50%; width: min(80cqw, 130cqh); height: min(80cqw, 74cqh); transform: translate(-50%, -50%); border-radius: 999px; background: linear-gradient(160deg, #fdfdfd, #8b9096 40%, #e8eaec 60%, #70757b); box-shadow: 0 0 0 1px rgb(0 0 0 / 40%), 4px 9px 14px rgb(0 0 0 / 50%); }
+.dome b { position: absolute; inset: 9px; display: grid; place-items: center; padding-bottom: .06em; border-radius: inherit; color: #fff; font: 400 min(30cqw, 34cqh)/1 var(--name); text-shadow: 0 3px 0 rgb(90 0 0 / 55%); background: radial-gradient(90% 60% at 40% 12%, rgb(255 255 255 / 75%), rgb(255 255 255 / 0%) 60%), radial-gradient(100% 100% at 50% 100%, #ff7a3c, rgb(255 90 40 / 0%) 60%), radial-gradient(circle at 50% 45%, #e8281a, #a90f08 78%, #7c0603); box-shadow: inset 0 -8px 16px rgb(80 0 0 / 55%), inset 0 3px 3px rgb(255 255 255 / 55%), 0 0 0 2px rgb(0 0 0 / 40%); transition: transform .08s, filter .15s; }
+.pedal.playing .dome b { font-size: min(24cqw, 30cqh); filter: brightness(1.22) saturate(1.1); box-shadow: inset 0 -8px 16px rgb(120 10 0 / 40%), inset 0 3px 3px rgb(255 255 255 / 55%), 0 0 0 2px rgb(0 0 0 / 40%), 0 0 34px 10px rgb(255 90 40 / 65%); }
+.hit .dome b { transform: scale(.955); }
+
+[data-pedal="slow"] { --c: #14807f; }
+[data-pedal="again"] { --c: #f0ad1b; --ink: var(--brown); }
+[data-pedal="tick"] { --c: #f08da0; --ink: var(--brown); }
+[data-pedal="songs"] { --c: #2f7a45; }
+[data-pedal="write"] { --c: #2a56b0; }
+.lamp { fill: #8f1a14; }
+.lamp.on { fill: #ff5a35; }
+[data-pedal="again"] .dots { right: auto; left: 50%; top: 29cqh; bottom: auto; transform: translate(-50%, -50%); }
+.knob { position: absolute; z-index: 3; left: 46%; top: 44%; height: 74%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none; background: repeating-conic-gradient(#3b1409 0 5deg, #8a4a24 5deg 10deg); box-shadow: 0 0 0 1px rgb(0 0 0 / 50%), 4px 8px 10px rgb(0 0 0 / 50%); }
+.knob:active { cursor: grabbing; }
+.knob svg { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: 50%; }
+.knob::after { content: ""; position: absolute; inset: 7%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 34% 24%, rgb(255 255 255 / 75%), rgb(255 255 255 / 0%) 34%), radial-gradient(circle at 60% 70%, rgb(0 0 0 / 0%) 40%, rgb(40 10 0 / 45%) 100%); box-shadow: inset 2px 2px 2px rgb(255 255 255 / 50%); }
+/* Wide pedals, like on a phone: the picture on the left and the switch on the right. */
+@container (min-aspect-ratio: 115/100) {
+  .pname { left: 6.5cqw; right: auto; bottom: 8cqh; font-size: min(10cqw, 19cqh); }
+  .art { left: 5cqw; top: 8cqh; width: min(47cqw, 80cqh); transform: none; }
+  .sw { left: auto; right: 6cqw; margin: 0; width: 36cqh; height: 36cqh; bottom: 11cqh; }
+  .pedal > .led { left: auto; right: calc(6cqw + 47px); bottom: auto; top: calc(10cqh + 7px); }
+  .dots { right: 6cqw; bottom: auto; top: 10cqh; width: 40px; height: 26px; }
+  [data-pedal="again"] > .led { right: calc(6cqw + 14px); }
+  [data-pedal="again"] .dots { left: calc(5cqw + min(47cqw, 80cqh) * .522); top: calc(8cqh + min(47cqw, 80cqh) * .426); width: 32px; height: 21px; }
+}
+
+/* ------------------------------------------------------------------ windows, messages, number pad */
+[data-look="retro"] .dialog { border: 0; border-radius: 24px; background: var(--surface); box-shadow: inset 2px 2px 2px rgb(255 255 255 / 70%), 0 0 0 1px rgb(60 50 40 / 45%), 0 10px 0 -1px #8d8573, 0 34px 60px rgb(0 0 0 / 60%); }
+[data-look="retro"] .dialog::backdrop { background: rgb(16 10 8 / 62%); backdrop-filter: none; }
+[data-look="retro"] .dialog h2 { color: var(--accent-2); font: 400 27px/1.2 var(--name); }
+[data-look="retro"] .dialog :is(h3, h4) { font: 700 20px/1.2 var(--num); color: var(--ink); text-transform: none; letter-spacing: 0; }
+[data-look="retro"] .dialog :is(label, legend, dl, p, li, .help-links, .help-intro, .lib-list .meta, .shade span, .look-what) { font-size: 17px; }
+[data-look="retro"] .dialog :is(input, select) { min-height: 44px; font-size: 18px; }
+[data-look="retro"] .dialog .btn.primary { min-height: 44px; padding: 0 20px; font: 700 18px/1 var(--num); }
+[data-look="retro"] .look-name { font: 400 22px/1.2 var(--name); }
+[data-look="retro"] .lib-list .name { font: 700 21px/1.25 var(--num); }
+[data-look="retro"] kbd { font: 700 15px/1.3 var(--num); }
+[data-look="retro"] .about { font-size: 18px; }
+[data-look="retro"] .toast { --ink: #15170f; --paper: var(--lcd); border-radius: 8px; box-shadow: 0 0 0 2px rgb(255 255 255 / 25%), 0 10px 26px rgb(0 0 0 / 50%); font-size: 18px; }
+[data-look="retro"] .keypad { border: 0; border-radius: 18px; padding: 9px; box-shadow: 0 0 0 1px rgb(60 50 40 / 45%), 0 7px 0 #8d8573, 0 20px 34px rgb(0 0 0 / 50%); }
+[data-look="retro"] .keys { gap: 7px; }
+[data-look="retro"] .keys button { border: 0; border-radius: 12px; background: var(--sheen), #f6f2e8; box-shadow: var(--up); font: 700 23px/1 var(--num); }
+[data-look="retro"] .keys button:active { box-shadow: var(--down); transform: translateY(2px); }
+
+/* ------------------------------------------------------------------ smaller screens */
+@media (max-width: 1250px) {
+  [data-look="retro"] body { column-gap: 22px; padding: max(24px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left)); }
+  [data-look="retro"] .view { margin: 0 18px; }
+  [data-look="retro"] .topbar { gap: 14px; padding: 12px 22px 10px; }
+  [data-look="retro"] .wordmark { font-size: 28px; }
+  [data-look="retro"] .toolbar { padding: 0 22px 10px; }
+  [data-look="retro"] .player { padding: 12px 22px 11px; }
+  [data-look="retro"] .sync-panel { padding: 12px 22px 0; }
+  .board { gap: 24px 20px; }
+}
+/* The title is on the screen as well, so its strip is the first thing to go. */
+@media (max-width: 1100px) {
+  [data-look="retro"][data-view="show"] :is(.song-title, .song-chip) { display: none; }
+  [data-look="retro"][data-view="show"] .tb.song-mini { display: inline-flex; }
+  [data-look="retro"][data-view="show"] .song-head { margin-left: auto; flex: none; }
+  [data-look="retro"][data-view="write"] .position { display: none; }
+  [data-look="retro"] .views { margin-left: auto; }
+}
+@media (max-width: 900px) {
+  [data-look="retro"] .tb.song-mini { grid-area: 1 / 2; }
+  /* Writing: what moves the music in one row, how it sounds in the next. */
+  [data-look="retro"][data-view="write"] .player { flex-wrap: wrap; }
+  [data-look="retro"][data-view="write"] .player::after { content: ""; order: 2; flex: 0 0 100%; height: 0; margin-top: -10px; }
+  [data-look="retro"] .views { order: 1; }
+  [data-look="retro"][data-view="write"] .player > :is(.tempo, .tempo ~ .pgroup:not(.views)) { order: 3; }
+}
+/* Upright: the pedals are in front of the screen. */
+@media (max-aspect-ratio: 1/1), (max-width: 760px) and (min-height: 481px) {
+  [data-look="retro"][data-view="show"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "player" auto "board" 42% / minmax(0, 1fr); }
+  .board { margin-top: 30px; grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+}
+/* Phones, both ways up: smaller keys without names, and the backing track takes the place of the pedals. */
+@media (max-width: 700px), (max-height: 480px) {
+  .box, [data-look="retro"] body::before { border-radius: 16px; }
+  [data-look="retro"] .view { --bezel: 7px; margin: 0 9px; border-radius: 11px; }
+  [data-look="retro"] #show canvas { --in: 5px; }
+  [data-look="retro"] .topbar { gap: 6px; padding: 7px 12px 6px 14px; }
+  [data-look="retro"] .wordmark { font-size: 22px; }
+  [data-look="retro"] :is(.tb .lbl, .pbtn:not(#btn-countin) > :not(.ic), #btn-new, #btn-save, .song-chip, .position) { display: none; }
+  [data-look="retro"] :is(#btn-help, #btn-rewind, #btn-mixer)::after { content: none; }
+  [data-look="retro"] :is(.tb, .pbtn, .top-actions .tb) { min-width: 44px; padding: 4px 0; justify-content: center; align-items: center; }
+  [data-look="retro"] :is(.tb, .pbtn) > .ic { width: 38px; height: 34px; border-radius: 9px; }
+  [data-look="retro"] .top-actions, [data-look="retro"] .pgroup, [data-look="retro"] .pgroup.tempo { gap: 2px; }
+  [data-look="retro"] .player { gap: 4px 2px; padding: 6px 12px 7px; }
+  [data-look="retro"] #btn-countin { position: relative; }
+  [data-look="retro"] #btn-countin > .ic { align-items: flex-start; }
+  [data-look="retro"] #countin-label { position: absolute; inset: auto 0 8px; color: var(--on); font-size: 13px; text-align: center; }
+  [data-look="retro"] .player .field { gap: 0; justify-content: center; font-size: 0; }
+  [data-look="retro"] .tempo input[type="number"], [data-look="retro"] .speed output { width: 52px; font-size: 22px; }
+  [data-look="retro"] .speed output { font-size: 20px; }
+  .beats { flex: 1; min-width: 0; justify-content: flex-end; gap: 11px; height: 44px; margin: 0 4px 0 6px; }
+  .beats:has(:nth-child(5)) { gap: 7px; }
+  .beats .led { flex: 0 1 12px; width: auto; height: auto; aspect-ratio: 1; }
+  [data-look="retro"][data-view="show"] .sync-panel { --c: var(--case); grid-area: board; max-height: none; padding: 14px; overflow-y: auto; border-radius: 16px; background: var(--case); box-shadow: 0 0 0 1px #8d8573, 1px 9px 0 #8d8573, 4px 15px 9px rgb(0 0 0 / 42%); }
+  .sync-open .board { display: none; }
+  [data-look="retro"][data-view="show"] .sync-open #btn-play { display: inline-flex; }
+  [data-look="retro"] .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 0 12px 8px; }
+  [data-look="retro"] .tool { min-width: 38px; height: 36px; }
+}
+@media (max-width: 700px) and (min-height: 481px) {
+  .sync-open .beats { display: none; }
+  [data-look="retro"] body { padding: max(10px, env(safe-area-inset-top)) 12px max(19px, env(safe-area-inset-bottom)); }
+  .board, [data-look="retro"][data-view="show"] .sync-panel { margin-top: 19px; }
+  .board { gap: 17px 12px; }
+  /* Writing: the box is the whole phone. */
+  [data-look="retro"][data-view="write"] body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  [data-look="retro"][data-view="write"] body::before { border-radius: 0; }
+  [data-look="retro"][data-view="write"] .brand { display: none; }
+  [data-look="retro"] .song-title { height: 34px; padding: 0 9px; font-size: 19px; }
+}
+@media (max-width: 500px) and (min-height: 481px) {
+  [data-look="retro"] .player { position: relative; }
+  [data-look="retro"] .player .menu-wrap { position: static; }
+  [data-look="retro"] .mixer { left: 12px; right: 12px; min-width: 0; transform: none; }
+  [data-look="retro"][data-view="show"] body { grid-template-rows: auto auto minmax(0, 1fr) auto auto 52%; }
+  .board { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+  [data-look="retro"][data-view="write"] .player { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px 0; padding-inline: clamp(4px, 3vw, 12px); }
+  [data-look="retro"][data-view="write"] .player::after { display: none; }
+  [data-look="retro"][data-view="write"] :is(.pgroup, .speedbox) { display: contents; }
+  [data-look="retro"][data-view="write"] .player :is(.pbtn > .ic, .step) { width: min(38px, 100% - 2px); }
+  [data-look="retro"][data-view="write"] .player :is(.pbtn, .menu-wrap) { grid-column: span 3; min-width: 0; }
+  [data-look="retro"][data-view="write"] .menu-wrap .pbtn { width: 100%; }
+  [data-look="retro"][data-view="write"] .player .play { grid-column: span 6; }
+  [data-look="retro"][data-view="write"] .player .play > .ic { width: min(72px, 100% - 6px); }
+  [data-look="retro"][data-view="write"] .player :is(.field, .step, .views .pbtn) { order: 1; }
+  [data-look="retro"][data-view="write"] .player .field { grid-column: span 4; height: 44px; }
+  [data-look="retro"][data-view="write"] .player :is(#in-tempo, .speed output) { width: min(52px, 100% - 4px); }
+  [data-look="retro"][data-view="write"] .player .step { grid-column: span 3; align-self: center; justify-self: center; }
+  [data-look="retro"] #btn-setlist { grid-column: 19 / span 3; }
+}
+@media (max-width: 374px) {
+  [data-look="retro"] .topbar { gap: 2px; padding-inline: 12px 8px; }
+  [data-look="retro"] .wordmark { font-size: 20px; }
+}
+@media (max-width: 339px) {
+  .beats, [data-look="retro"] .song-title { display: none; }
+  [data-look="retro"] .song-head { margin-left: auto; flex: none; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  [data-look="retro"] body { column-gap: 14px; padding: 10px max(14px, env(safe-area-inset-right)) 16px max(14px, env(safe-area-inset-left)); }
+  [data-look="retro"][data-view="show"] body { grid-template-columns: minmax(0, 1fr) clamp(236px, 38vw, 340px); }
+  .board { gap: 15px 11px; }
+  [data-look="retro"] .keypad { bottom: calc(var(--dock, 50px) + 6px); }
+  [data-look="retro"] .song-title { height: 30px; font-size: 18px; }
+  [data-look="retro"] .topbar { padding-block: 3px 2px; }
+  [data-look="retro"] .player { padding-block: 2px 3px; }
+  [data-look="retro"][data-view="write"] .player { flex-wrap: nowrap; gap: 8px; }
+  [data-look="retro"][data-view="write"] .player::after { display: none; }
+  [data-look="retro"][data-view="write"] .views { order: 4; }
+  [data-look="retro"] .pgroup.tempo { gap: 8px; }
+  [data-look="retro"] .step { align-self: center; }
+  [data-look="retro"][data-view="write"] body { padding: 0 0 env(safe-area-inset-bottom); }
+  [data-look="retro"][data-view="write"] body::before { border-radius: 0; }
+  [data-look="retro"][data-view="write"] :is(.topbar, .toolbar, .sync-panel, .player) { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
+  [data-look="retro"][data-view="write"] .view { margin-inline: max(9px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-right)); }
+  /* The backing track goes beside the tab, or there would be no room left for the tab. */
+  [data-look="retro"][data-view="write"] .sync-open { grid-template: "top top" auto "tools tools" auto "view sync" minmax(0, 1fr) "player player" auto / minmax(0, 1fr) minmax(0, 46%); column-gap: 0; }
+  [data-look="retro"][data-view="write"] .sync-panel { max-height: none; padding-block: 0; overflow-y: auto; }
+}
+@media (max-height: 480px) and (max-width: 740px) {
+  [data-look="retro"][data-view="write"] .player { gap: 0; justify-content: space-between; }
+  [data-look="retro"] .player .pgroup, [data-look="retro"] .pgroup.tempo { gap: 1px; }
+  [data-look="retro"] .player .pbtn { min-width: clamp(36px, 6.3vw, 42px); }
+  [data-look="retro"] .player .pbtn > .ic { width: clamp(34px, 5.7vw, 38px); }
+  [data-look="retro"] .player .play > .ic { width: clamp(44px, 8vw, 60px); }
+  [data-look="retro"] .step { width: clamp(30px, 5.3vw, 38px); }
+  [data-look="retro"] :is(#in-tempo, .speed output) { width: clamp(44px, 7.2vw, 52px); }
+}
+@media (max-height: 480px) and (max-width: 620px) {
+  [data-look="retro"][data-view="show"] .brand, .beats { display: none; }
+}
+
+/* ------------------------------------------------------------------ the boxes land on the rug */
+@keyframes land { from { transform: translateY(-46px) scale(1.07); opacity: 0; } 62% { transform: translateY(3px) scale(.995); opacity: 1; } }
+@keyframes land-flat { from { transform: translateY(-46px); opacity: 0; } 62% { transform: translateY(3px); opacity: 1; } }
+.hello .pedal { animation: land .46s cubic-bezier(.3, .1, .3, 1) backwards; }
+.hello .pedal:nth-child(1) { animation-delay: .2s; }
+.hello .pedal:nth-child(2) { animation-delay: .3s; }
+.hello .pedal:nth-child(3) { animation-delay: .4s; }
+.hello .pedal:nth-child(4) { animation-delay: .5s; }
+.hello .pedal:nth-child(5) { animation-delay: .6s; }
+.hello .pedal:nth-child(6) { animation-delay: .7s; }
+body.hello::before, .hello > :is(.topbar, .toolbar, .view, .player, .sync-panel) { animation: land-flat .46s cubic-bezier(.3, .1, .3, 1) backwards; }
+.hello .floor svg { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .hello *, body.hello::before { animation: none !important; }
+}

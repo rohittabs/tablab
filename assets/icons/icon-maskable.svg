@@ -1,34 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <title>TabLab</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7C5CFF"/>
-      <stop offset="1" stop-color="#17C3D6"/>
-    </linearGradient>
-    <clipPath id="inside">
-      <path d="M216 76V204L99 401.6C84.8 426.4 100.8 450.4 129.6 450.4H382.4C411.2 450.4 427.2 426.4 413 401.6L296 204V76Z"/>
-    </clipPath>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <g transform="translate(51.2 51.2) scale(0.8)"><g clip-path="url(#inside)">
-    <path d="M0 284C48 264 88 264 132 284S216 304 260 284S344 264 388 284S472 304 512 284V512H0Z" fill="#FFFFFF"/>
-    <g stroke="url(#bg)" stroke-width="11" stroke-linecap="round">
-      <line x1="0" y1="330" x2="512" y2="330"/>
-      <line x1="0" y1="365" x2="512" y2="365"/>
-      <line x1="0" y1="400" x2="512" y2="400"/>
-      <line x1="0" y1="435" x2="512" y2="435"/>
-    </g>
-    <g fill="#5B3FE0">
-      <circle cx="201" cy="400" r="19"/>
-      <circle cx="256" cy="365" r="19"/>
-      <circle cx="311" cy="330" r="19"/>
-    </g>
-  </g>
-  <g fill="#FFFFFF">
-    <circle cx="245" cy="232" r="16"/>
-    <circle cx="275" cy="165" r="12"/>
-    <circle cx="247" cy="114" r="9"/>
-  </g>
-  <path d="M216 76V204L99 401.6C84.8 426.4 100.8 450.4 129.6 450.4H382.4C411.2 450.4 427.2 426.4 413 401.6L296 204V76" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="round"/>
-  <rect x="184" y="45" width="144" height="37" rx="18.5" fill="#FFFFFF"/>
-</g></svg>
+<title>TabLab</title>
+<!-- A guitar pick with a face made of tab: two open strings and the curve that joins them. -->
+<g>
+<rect width="512" height="512" fill="#E8381B"/>
+<g fill="none" stroke="#A3200C" stroke-linejoin="round">
+  <path d="M-20 86H532" stroke-width="7.0"/>
+  <path d="M-20 152H532" stroke-width="8.2"/>
+  <path d="M-20 218H532" stroke-width="9.4"/>
+  <path d="M-20 284H532" stroke-width="10.6"/>
+  <path d="M-20 350L263 392L532 350" stroke-width="11.8"/>
+  <path d="M-20 416H532" stroke-width="13.0"/>
+</g>
+<g transform="translate(248 246) rotate(-6) scale(4.9) translate(-32 -32)">
+  <path d="M32 61.5C28.9 61.5 26 58.2 22.6 54C15.4 45.2 8.4 34.2 5.5 23.4C3.1 14.4 6.6 7.6 15.6 5.5C25.8 3.2 38.2 3.2 48.4 5.5C57.4 7.6 60.9 14.4 58.5 23.4C55.6 34.2 48.6 45.2 41.4 54C38 58.2 35.1 61.5 32 61.5Z" fill="#FFF3DC"/>
+  <path d="M16.3 23a6.3 8 0 1 0 12.6 0a6.3 8 0 1 0-12.6 0ZM20.5 23a2.1 3.8 0 1 1 4.2 0a2.1 3.8 0 1 1-4.2 0ZM35.1 23a6.3 8 0 1 0 12.6 0a6.3 8 0 1 0-12.6 0ZM39.3 23a2.1 3.8 0 1 1 4.2 0a2.1 3.8 0 1 1-4.2 0Z" fill="#23110B"/>
+  <path d="M22.4 37.4Q32 45.4 41.6 37.4" fill="none" stroke="#23110B" stroke-width="4.2" stroke-linecap="round"/>
+</g>
+</g>
+</svg>

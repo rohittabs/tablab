@@ -11,6 +11,8 @@ import { SyncPanel } from './ui/syncPanel.js';
 import { ICONS } from './ui/icons.js';
 import * as store from './ui/storage.js';
 import { SHORTCUTS } from './ui/shortcuts.js';
+import { initAbout } from './ui/about.js';
+import { Looks } from './looks/looks.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -32,6 +34,9 @@ const prefs = store.loadPrefs({
   keypad: null,
   syncOpen: false,
   notation: false, // show standard notation above the tab
+  look: 'classic', // 'classic', 'stage' or 'retro'
+  view: 'show', // On Stage and Retro: 'show' to play from, or 'write' for the tab
+  colours: { stage: null, retro: null }, // null: every song has its own
 });
 
 const engine = new AudioEngine();
@@ -46,6 +51,7 @@ let rafId = 0;
 let playhead = null; // { el, sys }
 let lastPlayBeat = null;
 let syncPanel = null;
+let looks = null; // the chosen theme, see looks/looks.js
 let panelTime = null; // playhead in the waveform while stopped
 let storageWarned = false;
 let pendingDragCommit = false;
@@ -97,7 +103,7 @@ function isTypingTarget(el) {
 }
 
 function focusScore() {
-  $('#score').focus({ preventScroll: true });
+  $(looks && looks.showing ? '#show' : '#score').focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ song lifecycle
@@ -127,6 +133,7 @@ function songChanged({ save = true, retime = true, render = true } = {}) {
   else updateOverlay();
   updateHeader();
   updateToolbar();
+  looks.songChanged();
   if (save) queueSave();
   if (retime && engine.isPlaying()) {
     const pos = engine.position();
@@ -161,6 +168,7 @@ editor.onChange = (kind) => {
     updateOverlay();
     updateToolbar();
     scrollToCursor();
+    looks.update();
     return;
   }
   songChanged();
@@ -457,9 +465,12 @@ function restartFromCursor() {
 
 function setPlayingUI(on) {
   const btn = $('#btn-play');
-  setIcon(btn.querySelector('.ic'), on ? 'pause' : 'play');
-  btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+  const classic = looks.name === 'classic'; // the only theme without a word on the button
+  setIcon(btn.querySelector('.ic'), !on ? 'play' : classic ? 'pause' : 'stop');
+  btn.querySelector('.word').textContent = on ? 'Stop' : 'Play';
+  btn.setAttribute('aria-label', !on ? 'Play' : classic ? 'Pause' : 'Stop');
   document.body.classList.toggle('playing', on);
+  looks.update();
   if (!on) {
     activeLoop = null;
     cancelAnimationFrame(rafId);
@@ -551,12 +562,13 @@ function setSpeed(v) {
   engine.setSpeed(v);
   $('#in-speed').value = String(v);
   updateSpeedLabel();
+  looks.update();
   savePrefs();
 }
 
 function updateSpeedLabel() {
   const v = prefs.speed;
-  $('#out-speed').textContent = `${Math.round(v * 100)}% · ${Math.round(editor.song.tempo * v)}`;
+  $('#out-speed').innerHTML = `${Math.round(v * 100)}%<span> · ${Math.round(editor.song.tempo * v)}</span>`;
   $('#out-speed').title = `${Math.round(v * 100)}% speed, ${Math.round(editor.song.tempo * v)} BPM`;
 }
 
@@ -571,6 +583,7 @@ function setMetronome(on) {
   prefs.metronome = on;
   engine.metronome = on;
   $('#btn-metronome').setAttribute('aria-pressed', String(on));
+  looks.update();
   savePrefs();
 }
 
@@ -578,6 +591,7 @@ function setLoop(on) {
   loopOn = on;
   $('#btn-loop').setAttribute('aria-pressed', String(on));
   updateOverlay();
+  looks.update();
   if (engine.isPlaying()) {
     const pos = engine.position();
     stopPlayback();
@@ -588,6 +602,39 @@ function setLoop(on) {
     }
     startPlayback(tick, { countIn: 0 });
   }
+}
+
+function toggleLoop() {
+  setLoop(!loopOn);
+  toast(loopOn ? (editor.hasSelection() ? 'Looping the selection' : 'Looping this bar') : 'Loop off', 1200);
+}
+
+/** Loop from one bar to another (counted from 0), playing on if the music is playing. */
+function loopBars(from, to) {
+  const playing = engine.isPlaying();
+  const pos = playing && engine.position();
+  stopPlayback();
+  editor.setCursor(to, editor.song.measures[to].beats.length - 1);
+  editor.setCursor(from, 0, undefined, { extend: true });
+  setLoop(true);
+  if (!playing) return;
+  const { startTick, endTick } = rangeTicks(loopBeats());
+  startPlayback(pos && pos.tick >= startTick && pos.tick < endTick ? pos.tick : startTick, { countIn: 0 });
+}
+
+/** Go to a place in the song. The music carries on from there if it is playing. */
+function seek(tick) {
+  const { m, b } = locateTick(timeline, Math.max(0, Math.min(tick, timeline.totalTicks - 1)));
+  const { start } = timeline.measures[m].beats[b];
+  const range = loopOn && editor.hasSelection() ? rangeTicks(loopBeats()) : null;
+  if (range && start >= range.startTick && start < range.endTick) { // stay in the loop
+    if (!engine.isPlaying()) return;
+    stopPlayback();
+    startPlayback(start, { countIn: 0 });
+    return;
+  }
+  editor.setCursor(m, b);
+  restartFromCursor();
 }
 
 function applyTempo(v, { commit = true } = {}) {
@@ -861,8 +908,7 @@ function handleKey(e) {
       toast(prefs.countIn ? `Count-in: ${prefs.countIn} bar${prefs.countIn > 1 ? 's' : ''}` : 'Count-in off', 1200);
       return true;
     case 'l':
-      setLoop(!loopOn);
-      toast(loopOn ? (editor.hasSelection() ? 'Looping the selection' : 'Looping this bar') : 'Loop off', 1200);
+      toggleLoop();
       return true;
     case '[':
       setSpeed(prefs.speed - 0.05);
@@ -890,7 +936,18 @@ document.addEventListener('keydown', (e) => {
   // Keys inside an open menu belong to the menu.
   const menu = t && t.closest && t.closest('.menu');
   if (menu && !menu.hidden) return;
-  if (handleKey(e)) e.preventDefault();
+  if (e.key.toLowerCase() === 'w' && !e.ctrlKey && !e.metaKey && !e.altKey && looks.name !== 'classic') {
+    looks.app.write();
+    return;
+  }
+  if (looks.showing && !looks.allows(e)) {
+    if (/^Page(Up|Down)$/.test(e.key)) e.preventDefault();
+    return;
+  }
+  if (!handleKey(e)) return;
+  e.preventDefault();
+  // With the tab out of view, moving the cursor is how to move the music.
+  if (looks.showing && /^(Arrow|Home|End)/.test(e.key) && !e.shiftKey) restartFromCursor();
 });
 
 // ------------------------------------------------------------------ mouse and touch on the tab
@@ -1166,6 +1223,7 @@ function openSongDialog(isNew = false) {
         s.capo = capo;
         s.key = key;
         s.tuning = tuning;
+        looks.setView('write'); // an empty song is for writing
         setSong(s, { message: 'New song ready. Click a string and type a fret number.' });
         return;
       }
@@ -1462,6 +1520,7 @@ function setNotation(on, persist = true) {
   btn.setAttribute('aria-pressed', String(prefs.notation));
   btn.title = prefs.notation ? 'Show the tab only (Shift+N)' : 'Show standard notation above the tab (Shift+N)';
   if (persist) {
+    if (looks.showing) looks.setView('write'); // the notation is above the tab
     savePrefs();
     renderScore();
     scrollToCursor();
@@ -1469,6 +1528,49 @@ function setNotation(on, persist = true) {
 }
 
 // ------------------------------------------------------------------ theme
+
+// The colour of the browser's own bars. Each look can set it; null brings the page's own back.
+const metaColours = $$('meta[name="theme-color"]').map((el) => [el, el.content]);
+
+looks = new Looks({
+  engine,
+  editor,
+  prefs,
+  get song() {
+    return editor.song;
+  },
+  get timeline() {
+    return timeline;
+  },
+  get map() {
+    return map;
+  },
+  cursorTick,
+  loopTicks: () => (loopOn ? rangeTicks(loopBeats()) : null),
+  looping: () => loopOn,
+  play: togglePlay,
+  loop: toggleLoop,
+  loopBars,
+  setLoop,
+  setSpeed,
+  setMetronome,
+  openLibrary,
+  write: () => {
+    looks.toggleView();
+    focusScore();
+  },
+  seek,
+  toast,
+  savePrefs,
+  applyTheme,
+  focus: focusScore,
+  themeColour: (c) => metaColours.forEach(([el, own]) => (el.content = c || own)),
+  viewChanged: () => {
+    setPlayingUI(engine.isPlaying());
+    queueRender();
+  },
+  redraw: () => looks.update(),
+});
 
 function applyTheme(theme, persist = true) {
   document.documentElement.setAttribute('data-theme', theme);
@@ -1488,7 +1590,7 @@ function wire() {
   fillIcons();
   $('#btn-theme').addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (!prefs.theme) applyTheme(e.matches ? 'dark' : 'light', false);
+    if (!prefs.theme && looks.name === 'classic') applyTheme(e.matches ? 'dark' : 'light', false);
   });
   $('#btn-help').addEventListener('click', openHelp);
   $('#btn-view').addEventListener('click', () => setNotation(!prefs.notation));
@@ -1496,6 +1598,12 @@ function wire() {
   $('#btn-song').addEventListener('click', () => openSongDialog(false));
   $('#btn-song-mini').addEventListener('click', () => openSongDialog(false));
   $('#btn-library').addEventListener('click', openLibrary);
+  $('#btn-setlist').addEventListener('click', openLibrary);
+  $('#btn-new-here').addEventListener('click', () => {
+    $('#dlg-library').close();
+    openSongDialog(true);
+  });
+  initAbout({ focus: focusScore, open: { 'dlg-look': () => looks.open(), 'dlg-help': openHelp } });
   $('#btn-open-file').addEventListener('click', () => {
     $('#dlg-library').close();
     $('#file-song').click();
@@ -1600,6 +1708,8 @@ function wire() {
     }
   });
   $('#in-speed').addEventListener('input', (e) => setSpeed(Number(e.target.value)));
+  $('#btn-slower').addEventListener('click', () => setSpeed(prefs.speed - 0.05));
+  $('#btn-faster').addEventListener('click', () => setSpeed(prefs.speed + 0.05));
   $('#btn-track').addEventListener('click', () => toggleSyncPanel());
   $('#vol-synth').addEventListener('input', (e) => {
     prefs.volumes.synth = Number(e.target.value);
@@ -1701,7 +1811,7 @@ function wire() {
 async function start() {
   wire();
   initSyncPanel();
-  applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
+  const themed = looks.set(prefs.look, { save: false });
   $('#in-speed').value = String(prefs.speed);
   engine.rate = prefs.speed;
   setCountIn(prefs.countIn);
@@ -1732,6 +1842,7 @@ async function start() {
     if (!(await loadExample(EXAMPLES[0], welcome))) setSong(createSong());
   }
   focusScore();
+  await themed;
 
   if ('serviceWorker' in navigator && window.isSecureContext && !/[?&]nosw\b/.test(location.search)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1759,6 +1870,7 @@ window.tablab = {
   stopPlayback,
   setLoop,
   setSpeed,
+  looks,
   loadAudioFile,
   toggleSyncPanel,
   get syncPanel() {

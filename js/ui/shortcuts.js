@@ -51,6 +51,9 @@ export const SHORTCUTS = [
       [['C'], 'Count-in: off, 1 bar, 2 bars'],
       [['[', ']'], 'Practice speed slower or faster'],
       [['Shift', 'N'], 'Show or hide standard notation above the tab'],
+      [['W'], 'On Stage and Retro: write the tab, or back to playing'],
+      [['1', '…', '6'], 'Retro: the six pedals'],
+      [['Page Down', 'Page Up'], 'On Stage and Retro: play and loop, for a Bluetooth foot pedal'],
     ],
   },
   {

@@ -1,16 +1,16 @@
 // The About page and the two minute tour (about.html, slides.html): slides that snap into
-// place, the same light or dark mode as the app, and tab examples drawn by TabLab's own
-// tab renderer, so they always look exactly like the app.
+// place, the same theme as the app, and tab examples drawn by TabLab's own tab renderer, so
+// they always look exactly like the app.
 
 import { normalizeSong } from './core/model.js';
 import { buildTimeline } from './core/timing.js';
+import { startTheme } from './looks/pages.js';
 import { ICONS } from './ui/icons.js';
 import { LS, findBeat, layoutScore, renderSystem } from './ui/render.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const PREFS_KEY = 'tablab.prefs';
 
 // ------------------------------------------------------------------ example tabs
 
@@ -261,44 +261,6 @@ function drawWave(el) {
   if (head) sweep(head, x0, beatX(beats - 1, real), (beats - 1) * 650);
 }
 
-// ------------------------------------------------------------------ light and dark
-
-function savedTheme() {
-  try {
-    const t = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}').theme;
-    return t === 'dark' || t === 'light' ? t : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-function systemTheme() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  const btn = $('#btn-theme');
-  if (btn) {
-    btn.innerHTML = ICONS[theme === 'dark' ? 'sun' : 'moon'];
-    btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-  }
-  const meta = $('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (theme === 'dark' ? '#0e0f15' : '#f4f4f9'));
-}
-
-/** Save the choice where the app keeps it, without touching the app's other settings. */
-function saveTheme(theme) {
-  try {
-    let prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) prefs = {};
-    prefs.theme = theme;
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  } catch (e) {
-    /* private mode or storage full: the switch still works for this visit */
-  }
-}
-
 // ------------------------------------------------------------------ slides
 
 function setupSlides() {
@@ -472,23 +434,6 @@ function fitSlides() {
 // ------------------------------------------------------------------ start
 
 function start() {
-  applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
-  const btn = $('#btn-theme');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      saveTheme(next);
-    });
-  }
-  // Follow the system setting until a choice is saved, and follow the app open in another tab.
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (!savedTheme()) applyTheme(systemTheme());
-  });
-  window.addEventListener('storage', (e) => {
-    if (e.key === PREFS_KEY) applyTheme(savedTheme() || systemTheme());
-  });
-
   for (const el of $$('[data-icon]')) el.innerHTML = ICONS[el.dataset.icon] || '';
   // The app says Cmd on a Mac, iPhone or iPad, so these pages do too.
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
@@ -499,6 +444,7 @@ function start() {
     for (const el of $$('[data-wave]')) drawWave(el);
     fitSlides();
   };
+  startTheme(drawAll);
   drawAll();
   // Text can change size once the fonts are ready.
   if (document.fonts) document.fonts.ready.then(fitSlides);

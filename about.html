@@ -20,14 +20,18 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/tour.css">
+  <link rel="stylesheet" href="css/tour-looks.css">
   <script>
-    // The same light or dark mode as the app (the saved choice, else the system setting), before first paint.
+    // The same theme as the app, before first paint.
     (function () {
-      var d = document.documentElement, theme = null;
+      var d = document.documentElement, prefs = {};
       d.classList.add('js');
-      try { theme = JSON.parse(localStorage.getItem('tablab.prefs') || '{}').theme; } catch (e) {}
+      try { prefs = JSON.parse(localStorage.getItem('tablab.prefs')) || {}; } catch (e) {}
+      var look = prefs.look === 'stage' || prefs.look === 'retro' ? prefs.look : 'classic';
+      var theme = { stage: 'dark', retro: 'light' }[look] || prefs.theme;
       if (theme !== 'dark' && theme !== 'light') theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       d.setAttribute('data-theme', theme);
+      d.setAttribute('data-look', look);
       if (theme === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0e0f15');
       // If the page script cannot run, show everything instead of waiting for the animations.
       setTimeout(function () { if (!d.hasAttribute('data-ready')) d.classList.add('static'); }, 2500);
@@ -48,7 +52,13 @@
 
         <section class="slide hero" id="top" aria-labelledby="h-top">
           <div class="inner">
-            <div class="brandmark rise"><img src="assets/icons/icon.svg" alt="" width="56" height="56"><span class="wordmark">Tab<span>Lab</span></span></div>
+            <div class="brandmark rise"><svg class="brand-mark" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+              <defs><linearGradient id="brand-pick" x1="8" y1="8" x2="50" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7C5CFF"/><stop offset="1" stop-color="#17A9CF"/></linearGradient></defs>
+              <g id="brand" transform="rotate(-7 32 32) translate(.8 .4) scale(.98)">
+                <path class="brand-pick" d="M32 61.5C28.9 61.5 26 58.2 22.6 54C15.4 45.2 8.4 34.2 5.5 23.4C3.1 14.4 6.6 7.6 15.6 5.5C25.8 3.2 38.2 3.2 48.4 5.5C57.4 7.6 60.9 14.4 58.5 23.4C55.6 34.2 48.6 45.2 41.4 54C38 58.2 35.1 61.5 32 61.5Z"/>
+                <g class="brand-face"><path d="M16.3 23a6.3 8 0 1 0 12.6 0a6.3 8 0 1 0-12.6 0ZM20.5 23a2.1 3.8 0 1 1 4.2 0a2.1 3.8 0 1 1-4.2 0ZM35.1 23a6.3 8 0 1 0 12.6 0a6.3 8 0 1 0-12.6 0ZM39.3 23a2.1 3.8 0 1 1 4.2 0a2.1 3.8 0 1 1-4.2 0Z"/><path class="brand-smile" d="M22.4 37.4Q32 45.4 41.6 37.4"/></g>
+              </g>
+            </svg><span class="wordmark">Tab<span>Lab</span></span></div>
             <h1 class="gt rise" id="h-top">Everything TabLab does.</h1>
             <p class="lead rise">A simple tab editor and player for guitar and ukulele students.</p>
             <nav class="chips rise" aria-label="Jump to">
@@ -63,6 +73,7 @@
               <a href="#loop">Loops</a>
               <a href="#time">Metronome</a>
               <a href="#backing">Backing tracks</a>
+              <a href="#themes">Themes</a>
               <a href="#saving">Saving</a>
               <a href="#sharing">Sharing</a>
               <a href="#phones">Phones</a>
@@ -328,6 +339,50 @@
           </div>
         </section>
 
+        <section class="slide" id="themes" aria-labelledby="h-themes">
+          <div class="inner">
+            <p class="kicker rise">Themes</p>
+            <h2 class="rise" id="h-themes">Same songs, three looks</h2>
+            <p class="rise">Every theme has all of TabLab in it. Pick one to try it on this page. TabLab opens in the one you pick.</p>
+            <fieldset class="looks rise">
+              <legend>Choose a theme</legend>
+              <label class="look"><input type="radio" name="look" value="classic"><img src="assets/themes/classic.webp" alt="" width="640" height="400"><span><b>Classic</b>The clean page, light or dark.</span></label>
+              <label class="look"><input type="radio" name="look" value="stage"><img src="assets/themes/stage.webp" alt="" width="640" height="400"><span><b>On Stage</b>Play your song to a room that fills up as you practice.</span></label>
+              <label class="look"><input type="radio" name="look" value="retro"><img src="assets/themes/retro.webp" alt="" width="640" height="400"><span><b>Retro</b>A pocket screen, six pedals and a rug.</span></label>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="slide" id="onstage" aria-labelledby="h-onstage">
+          <div class="inner">
+            <p class="kicker rise">On Stage</p>
+            <h2 class="rise" id="h-onstage">Practice until it is sold out</h2>
+            <img class="shot rise" src="assets/themes/stage.webp" alt="The On Stage theme: strings of light with fret numbers on them, over a crowd in red light" width="640" height="400">
+            <ul class="list rise">
+              <li><strong>The room fills up</strong> while you play a song, and faster while you loop the hard part.</li>
+              <li><strong>Every string has its own light</strong>, and it shines when the string sounds.</li>
+              <li>Run a finger across the strings to <strong>strum the chord</strong> that is there.</li>
+              <li>The crowd never makes a sound. You only hear the music.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="slide" id="pedals" aria-labelledby="h-pedals">
+          <div class="inner">
+            <p class="kicker rise">Retro</p>
+            <h2 class="rise" id="h-pedals">Six pedals, so your hands stay on the guitar</h2>
+            <dl class="keys rise">
+              <dt><kbd>1</kbd></dt><dd><strong>Go</strong> plays and stops</dd>
+              <dt><kbd>2</kbd></dt><dd><strong>Slowpoke</strong> slows the song down. Turn the knob to say how much.</dd>
+              <dt><kbd>3</kbd></dt><dd><strong>Again</strong> loops. Press where the loop starts, and again where it ends.</dd>
+              <dt><kbd>4</kbd></dt><dd><strong>Tick Tick</strong> is the metronome</dd>
+              <dt><kbd>5</kbd></dt><dd><strong>Songs</strong> opens your songs</dd>
+              <dt><kbd>6</kbd></dt><dd><strong>Write</strong> opens the tab, to change the notes</dd>
+            </dl>
+            <p class="small rise">A Bluetooth foot pedal that sends <kbd>Page Down</kbd> and <kbd>Page Up</kbd> plays and loops, in On Stage too.</p>
+          </div>
+        </section>
+
         <section class="slide" id="saving" aria-labelledby="h-saving">
           <div class="inner">
             <p class="kicker rise">Saving</p>
@@ -376,10 +431,10 @@
             <h2 class="rise" id="h-offline">Works offline. Installs like an app.</h2>
             <p class="rise">After your first visit, TabLab opens without an internet connection. To give it its own icon, choose <strong>Install</strong> or <strong>Add to Home Screen</strong> in your browser's menu.</p>
             <div class="grid rise">
-              <div class="card"><div class="n">Light</div><div class="l">or dark, following your system until you pick one</div></div>
+              <div class="card"><div class="n">Light</div><div class="l">or dark in Classic, like your system until you pick one</div></div>
               <div class="card"><div class="n">Any size</div><div class="l">laptop, tablet or phone</div></div>
             </div>
-            <p class="small rise">Try the light and dark button at the top of this page. TabLab remembers your choice.</p>
+            <p class="small rise classic-only">Try the light and dark button at the top of this page. TabLab remembers your choice.</p>
           </div>
         </section>
 
@@ -394,6 +449,7 @@
               <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Practice speed slower or faster</dd>
               <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Download the song file</dd>
               <dt><kbd>Ctrl</kbd> <kbd>O</kbd></dt><dd>Open a song</dd>
+              <dt><kbd>W</kbd></dt><dd>Write or play, in On Stage and Retro</dd>
               <dt><kbd>?</kbd></dt><dd>Every shortcut, in the app</dd>
             </dl>
           </div>
@@ -429,7 +485,7 @@
 
         <section class="slide" id="go" aria-labelledby="h-go">
           <div class="inner">
-            <div class="brandmark rise"><img src="assets/icons/icon.svg" alt="" width="56" height="56"><span class="wordmark">Tab<span>Lab</span></span></div>
+            <div class="brandmark rise"><svg class="brand-mark" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><use href="#brand"/></svg><span class="wordmark">Tab<span>Lab</span></span></div>
             <h1 class="gt rise" id="h-go">Press play.</h1>
             <p class="url rise" data-app-url>rohittabs.github.io/tablab</p>
             <p class="lead rise">Free for every guitar and ukulele student.</p>

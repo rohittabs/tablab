@@ -1,7 +1,7 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v2';
+const CACHE = 'tablab-v3';
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -12,7 +12,11 @@ const CORE = [
   'slides.html',
   'css/theme.css',
   'css/styles.css',
+  'css/looks.css',
+  'css/stage.css',
+  'css/retro.css',
   'css/tour.css',
+  'css/tour-looks.css',
   'manifest.webmanifest',
   'js/main.js',
   'js/core/constants.js',
@@ -27,10 +31,37 @@ const CORE = [
   'js/ui/syncPanel.js',
   'js/ui/icons.js',
   'js/ui/shortcuts.js',
+  'js/ui/about.js',
+  'js/looks/looks.js',
+  'js/looks/pages.js',
+  'js/looks/palettes.js',
+  'js/looks/retro-dots.js',
+  'js/looks/retro-lcd.js',
+  'js/looks/retro-pedals.js',
+  'js/looks/retro-pick.js',
+  'js/looks/retro-rug.js',
+  'js/looks/retro.js',
+  'js/looks/scenery.js',
+  'js/looks/score.js',
+  'js/looks/stage-crowd.js',
+  'js/looks/stage-fx.js',
+  'js/looks/stage-lights.js',
+  'js/looks/stage-strings.js',
+  'js/looks/stage-strip.js',
+  'js/looks/stage.js',
+  'js/looks/transport.js',
   'js/audio/engine.js',
   'js/audio/pluck.js',
   'js/audio/analysis.js',
   'js/tour.js',
+  'assets/fonts/BarlowCondensed-Bold.woff2',
+  'assets/fonts/BarlowCondensed-SemiBold.woff2',
+  'assets/fonts/PermanentMarker-Regular.woff2',
+  'assets/fonts/Shrikhand-Regular.woff2',
+  'assets/themes/classic.webp',
+  'assets/themes/retro.webp',
+  'assets/themes/stage.webp',
+  'assets/logo-mark.svg',
   'assets/icons/icon.svg',
   'assets/icons/favicon.svg',
   'assets/icons/favicon-32.png',

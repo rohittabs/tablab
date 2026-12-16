@@ -1,6 +1,12 @@
-/* TabLab colours for light and dark mode, and the styles that draw tabs.
+/* TabLab fonts, the colours of every theme, and the styles that draw tabs.
    Shared by the app (index.html, with styles.css) and the About and tour pages (with tour.css). */
 
+@font-face { font-family: "Permanent Marker"; src: url("../assets/fonts/PermanentMarker-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Shrikhand"; src: url("../assets/fonts/Shrikhand-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("../assets/fonts/BarlowCondensed-SemiBold.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url("../assets/fonts/BarlowCondensed-Bold.woff2") format("woff2"); font-display: swap; }
+
+/* Classic, in light and dark. */
 :root {
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   --radius: 10px;
@@ -57,6 +63,132 @@
   --amber: #f2b13c;
   --wave: #7f6df0;
   --focus: #9a86ff;
+}
+
+/* The pick with the smile, in the colours of the theme. */
+.brand-pick { fill: var(--pick, url("#brand-pick")); }
+.brand-face { fill: var(--face, #fff); }
+.brand-smile { fill: none; stroke: var(--face, #fff); stroke-width: 4.2; stroke-linecap: round; }
+
+/* The other two themes: On Stage and Retro. On paper every theme prints like Classic. */
+@media screen {
+  [data-look="stage"] {
+    --tape: #efece2;
+    --pen: #16130f;
+    --hot: #ff6a4f;
+    --lip: #ff8a70;
+    --floor: #100304;
+    --haze: #7d0c07;
+    --pick: var(--hot);
+    --face: var(--pen);
+    --mark: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
+    --num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+    --torn: polygon(0 4%, 5px 18%, 1px 31%, 6px 46%, 1px 60%, 5px 77%, 1px 100%, calc(100% - 4px) 97%, calc(100% - 1px) 82%, calc(100% - 6px) 66%, 100% 52%, calc(100% - 5px) 37%, 100% 22%, calc(100% - 4px) 8%, calc(100% - 2px) 0);
+    --weave: linear-gradient(177deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%) 30%, rgb(0 0 0 / 6%) 80%, rgb(0 0 0 / 13%)), repeating-linear-gradient(91deg, rgb(0 0 0 / 2.8%) 0 1px, transparent 1px 3px);
+    --radius: 3px;
+    --radius-sm: 2px;
+    --bg: var(--floor);
+    --surface: var(--floor);
+    --surface-2: rgb(255 255 255 / 12%);
+    --surface-3: rgb(255 255 255 / 20%);
+    --border: rgb(255 255 255 / 34%);
+    --ink: #fff;
+    --muted: #e6dcd6;
+    --accent: #fff;
+    --accent-ink: #16130f;
+    --accent-2: #ffe14d;
+    --accent-soft: rgb(255 255 255 / 18%);
+    --accent-line: #fff;
+    --wave: var(--lip);
+    --tab-bar: #fff;
+    --play: #ffe14d;
+    --focus: #fff;
+  }
+  /* Paper: the tab, windows and menus are pages of the set list. */
+  [data-look="stage"] :is(.paper, .dialog, .menu, .keypad, .tab) {
+    --paper: #fffdf6;
+    --surface: #f7f5ee;
+    --surface-2: #eae6da;
+    --surface-3: #ddd8c9;
+    --border: #b9b2a1;
+    --ink: #16130f;
+    --muted: #5a544b;
+    --tab-line: #b3ac9c;
+    --tab-bar: #4b453b;
+    --accent: #c4200f;
+    --accent-ink: #fff;
+    --accent-soft: rgb(196 32 15 / 12%);
+    --accent-line: rgb(196 32 15 / 65%);
+    --sel: rgb(255 196 0 / 30%);
+    --loop: rgb(255 196 0 / 22%);
+    --play: #e0210c;
+    --warn: #b3140a;
+    --amber: #8a5200;
+    --focus: #16130f;
+    color: var(--ink);
+  }
+
+  [data-look="retro"] {
+    --lcd: #d3ee3e;
+    --lcd2: #a6c626;
+    --floor: #1d2b4c;
+    --case: #ece5d3;
+    --cream: #fff3da;
+    --brown: #34160d;
+    --dots: #161c10; /* what is dark on the screen */
+    --pick: var(--accent-2);
+    --face: var(--cream);
+    --name: "Shrikhand", "Cooper Black", Georgia, serif;
+    --num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+    --up: inset 0 2px 1px rgb(255 255 255 / 70%), inset 0 -4px 6px rgb(0 0 0 / 18%), 0 0 0 2px rgb(60 50 40 / 30%), 0 4px 4px rgb(0 0 0 / 30%);
+    --down: inset 0 3px 6px rgb(0 0 0 / 38%), 0 0 0 2px rgb(60 50 40 / 30%), 0 1px 1px rgb(0 0 0 / 30%);
+    --sheen: radial-gradient(120% 100% at 40% 0%, rgb(255 255 255 / 60%), rgb(255 255 255 / 0%) 55%);
+    --radius: 12px;
+    --radius-sm: 9px;
+    --bg: var(--floor);
+    --paper: #fffaf0;
+    --surface: #f1ebdb;
+    --surface-2: #e2dac6;
+    --surface-3: #d5ccb6;
+    --border: #a49a84;
+    --ink: #211b18;
+    --muted: #564d41;
+    --accent: #b3271c;
+    --accent-ink: #fff;
+    --accent-2: #c62a1d;
+    --accent-soft: rgb(179 39 28 / 13%);
+    --accent-line: rgb(179 39 28 / 70%);
+    --play: #c62a1d;
+    --warn: #a31d12;
+    --amber: #7c4700;
+    --wave: #8f6f3a;
+    --focus: #211b18;
+  }
+  /* The tab is on the screen of the box: dark dots on its light. */
+  [data-look="retro"] :is(.score, .tab) {
+    --paper: var(--lcd);
+    --ink: var(--dots);
+    --muted: #3b4427;
+    --tab-line: color-mix(in srgb, var(--dots) 48%, var(--lcd));
+    --tab-bar: var(--dots);
+    --accent: var(--dots);
+    --accent-soft: rgb(22 28 16 / 17%);
+    --accent-line: rgb(22 28 16 / 75%);
+    --sel: rgb(22 28 16 / 15%);
+    --loop: rgb(22 28 16 / 10%);
+    --play: var(--dots);
+    --warn: #8a1208;
+    --amber: #6a3500;
+    --font: var(--num);
+  }
+
+  [data-look="stage"] .tl-section { font-family: var(--mark); font-weight: 400; font-size: 12px; }
+  [data-look="retro"] .tl-fret { font-size: 15px; font-weight: 700; }
+  [data-look="retro"] .tl-text { font-size: 14px; }
+  [data-look="retro"] :is(.tl-fx, .tl-hp, .tl-num, .tl-strname, .tl-tuplet) { font-size: 12px; }
+  [data-look="retro"] .tl-section { font-size: 13px; }
+  [data-look="retro"] .tl-playhead { stroke-width: 3; }
+  [data-look="retro"] .tl-playbeat { fill: rgb(22 28 16 / 14%); }
 }
 
 /* SVG tab drawing */
