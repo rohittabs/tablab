@@ -123,6 +123,25 @@ describe('pages', () => {
     }
   });
 
+  it('fit every slide on a phone held sideways, in every theme', async () => {
+    for (const path of PAGES) {
+      for (const look of ['classic', 'stage', 'retro']) {
+        const page = await openPage(path, { viewport: { width: 844, height: 390 }, context: phone, prefs: { look } });
+        for (const [width, height] of [[844, 390], [932, 430], [740, 360], [667, 375], [844, 340]]) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const m = await measure(page);
+          const size = `${path} in ${look} at ${width}x${height}`;
+          assert.equal(m.wide, width, size);
+          assert.deepEqual(m.over, [], size);
+          assert.deepEqual(m.clipped, [], size);
+        }
+        assert.deepEqual(page.errors, []);
+        await page.context().close();
+      }
+    }
+  });
+
   it('tighten a slide that is too tall for a small phone, and loosen it again on a bigger screen', async () => {
     // An iPhone SE in Safari, with its toolbars showing.
     for (const path of PAGES) {
