@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup } from './helpers.mjs';
+import { LOOK, openLibrary, setup } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -57,7 +57,7 @@ describe('playback', () => {
     await page.keyboard.press('Space');
     await page.waitForTimeout(1300);
     assert.equal(await page.evaluate(() => window.tablab.engine.state), 'playing');
-    assert.equal(await page.getAttribute('#btn-play', 'aria-label'), 'Pause');
+    assert.equal(await page.getAttribute('#btn-play', 'aria-label'), LOOK === 'classic' ? 'Pause' : 'Stop');
     const notes = notesOf(await scheduled(page));
     assert.ok(notes.length >= 3, 'notes scheduled: ' + notes.length);
     assertSteps(notes, 0.5);
@@ -260,7 +260,7 @@ describe('playback', () => {
       // The app starts with First Steps, so wait for the new copy (a new id), not just the title.
       // Otherwise Space can start the old copy, and the example arriving a moment later stops it.
       const before = await page.evaluate(() => window.tablab.editor.song.id);
-      await page.click('#btn-library');
+      await openLibrary(page);
       await page.locator('#lib-examples li', { hasText: name }).locator('button').click();
       await page.waitForFunction(([t, id]) => window.tablab.editor.song.title === t && window.tablab.editor.song.id !== id, [name, before]);
       await page.focus('#score');

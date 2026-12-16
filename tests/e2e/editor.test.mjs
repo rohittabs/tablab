@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cursor, newSong, setup, song } from './helpers.mjs';
+import { LOOK, cursor, newSong, openLibrary, setup, song } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -12,8 +12,10 @@ after(async () => {
   await env.close();
 });
 
+const classicOnly = { skip: LOOK !== 'classic' && 'only Classic has a choice of light or dark' };
+
 describe('starting up', () => {
-  it('opens the first example with no errors and remembers the theme', async () => {
+  it('opens the first example with no errors and remembers light or dark', classicOnly, async () => {
     const page = await env.open();
     const s = await song(page);
     assert.equal(s.title, 'First Steps');
@@ -30,7 +32,7 @@ describe('starting up', () => {
     await page.context().close();
   });
 
-  it('follows the system dark mode until the user picks a theme', async () => {
+  it('follows the system dark mode until the user picks one', classicOnly, async () => {
     const page = await env.open({ theme: 'dark' });
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
     await page.context().close();
@@ -295,7 +297,7 @@ describe('help, files and the library', () => {
   it('lists examples and saved songs in the library', async () => {
     const page = await env.open();
     await newSong(page, { title: 'My riff' });
-    await page.click('#btn-library');
+    await openLibrary(page);
     await page.waitForSelector('#dlg-library[open]');
     assert.equal(await page.locator('#lib-examples li').count(), 3);
     const saved = await page.locator('#lib-songs li .name').allTextContents();
@@ -305,7 +307,7 @@ describe('help, files and the library', () => {
     await page.waitForFunction(() => window.tablab.editor.song.title === 'Campfire Strum');
     assert.equal((await song(page)).instrument, 'ukulele');
     // Reopen a saved song.
-    await page.click('#btn-library');
+    await openLibrary(page);
     await page.locator('#lib-songs li', { hasText: 'My riff' }).locator('button.open').click();
     await page.waitForFunction(() => window.tablab.editor.song.title === 'My riff');
     assert.deepEqual(page.errors, []);

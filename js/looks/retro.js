@@ -97,15 +97,15 @@ export class Retro {
     if (song.id !== this.songId) this.arm = -1;
     this.songId = song.id;
     const key = paletteKey(song, prefs.colours.retro);
-    if (key !== this.key) {
+    if (key !== this.palette) {
       const { lcd, rug } = PALETTES[key].retro;
       const style = document.documentElement.style;
       style.setProperty('--lcd', lcd[0]);
       style.setProperty('--lcd2', lcd[1]);
       style.setProperty('--floor', rug[1]);
       this.app.themeColour(rug[0]);
-      this._lay(key, this.key && !this.calm.matches);
-      this.key = key;
+      this._lay(key, this.palette && !this.calm.matches);
+      this.palette = key;
     }
     if (this.w) this._place();
     this.update();
@@ -125,7 +125,7 @@ export class Retro {
     if (this.gone || !this.score) return;
     const { innerWidth, innerHeight } = window;
     const size = `${innerWidth} ${innerHeight}`;
-    if (this.size && size !== this.size) this._lay(this.key, false);
+    if (this.size && size !== this.size) this._lay(this.palette, false);
     this.size = size;
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (w > 20 && h > 20) {

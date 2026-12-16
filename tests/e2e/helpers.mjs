@@ -5,6 +5,9 @@ import { startServer } from '../../tools/serve.mjs';
 
 const require = createRequire(import.meta.url);
 
+/** The theme to run the whole suite in: TABLAB_LOOK=stage or TABLAB_LOOK=retro. Classic when it is not set. */
+export const LOOK = process.env.TABLAB_LOOK || 'classic';
+
 export async function setup() {
   const { chromium } = require('playwright');
   const server = await startServer(0);
@@ -21,7 +24,7 @@ export async function setup() {
       await new Promise((r) => server.close(r));
     },
     /** A fresh page (new storage) with TabLab loaded. Errors are collected in page.errors. */
-    async open({ query = '?nosw', theme = 'light', viewport = { width: 1280, height: 800 }, context: ctxOpts = {}, clear = true, sampleRate = 0 } = {}) {
+    async open({ query = '?nosw', theme = 'light', viewport = { width: 1280, height: 800 }, context: ctxOpts = {}, clear = true, sampleRate = 0, look = LOOK } = {}) {
       const context = await browser.newContext({ viewport, colorScheme: theme, acceptDownloads: true, ...ctxOpts });
       if (sampleRate) {
         // Run the audio graph at a chosen rate, as on a sound card that prefers it.
@@ -33,6 +36,11 @@ export async function setup() {
             }
           };
         }, sampleRate);
+      }
+      if (look !== 'classic') {
+        await context.addInitScript((name) => {
+          if (!localStorage.getItem('tablab.prefs')) localStorage.setItem('tablab.prefs', JSON.stringify({ look: name, view: 'write' }));
+        }, look);
       }
       const page = await context.newPage();
       page.errors = [];
@@ -58,9 +66,16 @@ export function cursor(page) {
   return page.evaluate(() => ({ ...window.tablab.editor.cursor }));
 }
 
+/** Open the list of songs. It is in the top bar in Classic, and in the player in the other themes. */
+export const openLibrary = (page) => page.locator('#btn-library, #btn-setlist').filter({ visible: true }).click();
+
 /** Start a new empty song through the New song dialog. */
 export async function newSong(page, { instrument = 'guitar', title = 'Test song', tempo = 120 } = {}) {
-  await page.click('#btn-new');
+  if (await page.isVisible('#btn-new')) await page.click('#btn-new');
+  else {
+    await openLibrary(page);
+    await page.click('#btn-new-here');
+  }
   await page.fill('#form-song input[name=title]', title);
   await page.check(`#form-song input[name=instrument][value=${instrument}]`);
   await page.fill('#form-song input[name=tempo]', String(tempo));

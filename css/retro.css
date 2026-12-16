@@ -53,8 +53,8 @@ html[data-look="retro"] { background: var(--floor); }
 }
 
 /* ------------------------------------------------------------------ the plate above the screen */
-[data-look="retro"] .topbar { grid-area: top; z-index: 4; gap: 18px; min-height: 0; padding: 15px 28px 12px 30px; background: none; border: 0; }
-[data-look="retro"] .brand { color: var(--accent-2); border-radius: 6px; }
+[data-look="retro"] .topbar { grid-area: top; z-index: 22; gap: 18px; min-height: 0; padding: 15px 28px 12px 30px; background: none; border: 0; }
+[data-look="retro"] .brand { min-height: 40px; color: var(--accent-2); border-radius: 6px; }
 [data-look="retro"] .brand-mark { display: none; }
 [data-look="retro"] .wordmark { display: block; font: 400 33px/1 var(--name); letter-spacing: 0; }
 [data-look="retro"] .wordmark-lab { background: none; color: inherit; }

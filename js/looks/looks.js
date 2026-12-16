@@ -41,8 +41,8 @@ export class Looks {
 
   /** Change the theme. Classic keeps its own light and dark choice. */
   async set(name, { save = true } = {}) {
-    const look = LOOKS[name] || LOOKS.classic;
-    if (!LOOKS[name]) name = 'classic';
+    if (!Object.hasOwn(LOOKS, name)) name = 'classic';
+    const look = LOOKS[name];
     const { prefs } = this.app;
     if (save) {
       prefs.look = name;

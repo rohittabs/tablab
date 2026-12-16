@@ -41,7 +41,7 @@ describe('phones', () => {
           .map((e) => e.getBoundingClientRect())
           .filter((b) => b.width)
           .sort((a, b) => a.left - b.left);
-        return items.filter((b, i) => i > 0 && b.left < items[i - 1].right - 0.5).length;
+        return items.filter((b, i) => i > 0 && b.left < items[i - 1].right - 1).length; // 1 px: On Stage tilts them a little
       });
       assert.equal(overlaps, 0);
       assert.ok((await box(page, '#btn-song-mini')).width > 0, 'song settings button shown');

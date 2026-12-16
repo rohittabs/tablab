@@ -112,6 +112,7 @@ The repository includes a workflow that publishes the app every time `main` chan
 ```sh
 npm test            # unit tests (Node.js only)
 npm run test:e2e    # browser tests in Chromium (run `npx playwright install chromium` once first)
+TABLAB_LOOK=stage npm run test:e2e    # the same in another theme: stage or retro
 ```
 
 The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), backing track loading, auto sync, dragging bar lines, that the recording and the tab play together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes.
