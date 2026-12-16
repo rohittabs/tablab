@@ -49,7 +49,8 @@ export async function setup() {
       });
       page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
       await page.goto(base + query);
-      await page.evaluate(() => window.tablab.ready);
+      // Ready, and the tab has been drawn once more at its final width.
+      await page.evaluate(() => window.tablab.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
       if (clear) await page.evaluate(() => document.querySelector('#toast').classList.remove('show'));
       page.context = () => context;
       return page;

@@ -67,6 +67,7 @@
 [data-look="stage"] #btn-rewind { order: 5; margin-left: 6px; }
 [data-look="stage"] #btn-countin { order: 6; }
 [data-look="stage"] .tempo > .field { order: 7; color: #fff; font-size: 19px; }
+[data-look="stage"] .tempo input[type="number"]::-webkit-inner-spin-button { display: none; }
 [data-look="stage"] #btn-track { order: 8; }
 [data-look="stage"] .player .menu-wrap { order: 9; }
 [data-look="stage"] #btn-setlist { order: 11; margin-left: auto; transform: rotate(.7deg); }

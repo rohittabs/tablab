@@ -35,7 +35,7 @@ button.brand { border: 0; padding: 0; background: none; text-align: left; }
 .look input:checked + img { outline: 3px solid var(--accent); outline-offset: 2px; }
 .look input:focus-visible + img { outline: 3px solid var(--focus); outline-offset: 5px; }
 .look input:checked ~ .look-name::after { content: " (on)"; font-weight: 600; color: var(--accent); }
-.shades { border: 0; margin: 0; padding: 16px 16px 4px; min-width: 0; }
+.shades { border: 0; margin: 14px 0 0; padding: 0 16px 4px; min-width: 0; }
 .shades legend { padding: 0; font-size: 13px; font-weight: 650; }
 .shade-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .shade { position: relative; cursor: pointer; }

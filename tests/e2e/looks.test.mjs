@@ -193,6 +193,7 @@ for (const look of ['stage', 'retro']) {
 
     it('fits phones, tablets and laptops, upright and sideways, with big enough buttons', async () => {
       const page = await openIn(look, { context: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, viewport: { width: 390, height: 844 } });
+      await page.waitForFunction(() => !document.body.classList.contains('hello')); // the pedals have landed
       for (const view of ['show', 'write']) {
         await page.evaluate((v) => window.tablab.looks.setView(v), view);
         for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1440, 900]]) {
