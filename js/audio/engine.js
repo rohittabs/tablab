@@ -11,6 +11,7 @@
 
 import { renderClick, renderDeadNote, renderPluck } from './pluck.js';
 import { computePeaks, detectTempoAndOffset, mixToMono } from './analysis.js';
+import { bendTimes } from '../core/bends.js';
 import { buildEvents, measureAtTick, soundingPitch } from '../core/timing.js';
 
 const LOOKAHEAD = 0.14; // seconds scheduled ahead
@@ -274,16 +275,20 @@ export class AudioEngine extends EventTarget {
     const end = when + dur;
     if (!ev.muted) g.gain.setTargetAtTime(0, Math.max(when + attack, end - 0.01), 0.03);
     const rate = src.playbackRate;
+    const bent = ev.bend ? Math.pow(2, ev.bend / 12) : 1;
     if (ev.bend) {
-      const r = Math.pow(2, ev.bend / 12);
-      const t = Math.min(0.3, dur * 0.45);
-      rate.setValueAtTime(1, when + 0.02);
-      rate.linearRampToValueAtTime(r, when + 0.02 + t);
+      const { up, down } = bendTimes(dur, ev.glideTo !== undefined);
+      rate.setValueAtTime(ev.prebend ? bent : 1, ev.prebend ? when : when + up[0]);
+      if (!ev.prebend) rate.linearRampToValueAtTime(bent, when + up[1]);
+      if (ev.release) {
+        rate.setValueAtTime(bent, when + down[0]);
+        rate.linearRampToValueAtTime(1, when + down[1]);
+      }
     }
     if (ev.glideTo !== undefined) {
       const r = Math.pow(2, (ev.glideTo - ev.midi) / 12);
       const t0 = when + dur * 0.5;
-      rate.setValueAtTime(ev.bend ? Math.pow(2, ev.bend / 12) : 1, t0);
+      rate.setValueAtTime(ev.release ? 1 : bent, t0);
       rate.linearRampToValueAtTime(r, when + dur * 0.96);
     }
     if (ev.vibrato) {

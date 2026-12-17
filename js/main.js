@@ -1,5 +1,6 @@
 // TabLab app: wires the editor, renderer, audio engine and backing track panel to the page.
 
+import { BEND_SHAPES, BEND_SIZES, bendShape, bendSteps } from './core/bends.js';
 import { INSTRUMENTS, KEYS, MAX_SPEED, MAX_TEMPO, MIN_SPEED, MIN_TEMPO, TS_DENOMINATORS, TS_NUMERATORS, TUNING_RANGE, keyName, matchTuning, noteName, noteNameOctave, stringLabels } from './core/constants.js';
 import { createSong, effectiveTimeSignature, measureCapacity, measureContentTicks, normalizeSong, noteAt, uid } from './core/model.js';
 import { SyncMap, buildTimeline, comparePos, locateTick } from './core/timing.js';
@@ -10,6 +11,7 @@ import { AudioEngine } from './audio/engine.js';
 import { SyncPanel } from './ui/syncPanel.js';
 import { ICONS } from './ui/icons.js';
 import * as store from './ui/storage.js';
+import { isGuitarPro, openGuitarPro } from './ui/guitarPro.js';
 import { SHORTCUTS } from './ui/shortcuts.js';
 import { initAbout } from './ui/about.js';
 import { Looks } from './looks/looks.js';
@@ -89,6 +91,12 @@ function setIcon(el, name) {
   el.innerHTML = ICONS[name] || '';
 }
 
+/** Choose a value in a list, adding it when a song from another app has one the list does not offer. */
+function pick(select, value) {
+  if (![...select.options].some((o) => o.value === String(value))) select.add(new Option(String(value)));
+  select.value = String(value);
+}
+
 function fmtTime(s) {
   if (!Number.isFinite(s)) return '0:00';
   const m = Math.floor(s / 60);
@@ -108,7 +116,7 @@ function focusScore() {
 
 // ------------------------------------------------------------------ song lifecycle
 
-function setSong(song, { message } = {}) {
+function setSong(song, { message, recording } = {}) {
   if (saveTimer) saveNow(); // keep the last edits of the song being closed
   stopPlayback();
   engine.unloadTrack();
@@ -117,7 +125,7 @@ function setSong(song, { message } = {}) {
   engine.setVoice(song.instrument);
   songChanged({ save: true });
   updateSyncUI();
-  if (song.backingTrack) restoreTrack(song);
+  if (song.backingTrack) restoreTrack(song, recording);
   if (message) toast(message);
 }
 
@@ -174,9 +182,9 @@ editor.onChange = (kind) => {
   songChanged();
 };
 
-async function restoreTrack(song) {
+async function restoreTrack(song, recording) {
   try {
-    const rec = await store.loadTrack(song.id);
+    const rec = recording ? { blob: recording } : await store.loadTrack(song.id);
     if (!rec || !rec.blob || editor.song.id !== song.id) {
       updateSyncUI();
       return;
@@ -349,7 +357,7 @@ function updateToolbar() {
     if (k in pressed) btn.classList.toggle('active', pressed[k]);
   }
   const bendBtn = $('.tool[data-cmd="bend"]');
-  bendBtn.textContent = note && note.bend ? { 1: 'b½', 2: 'b1', 3: 'b1½' }[note.bend] : 'b';
+  bendBtn.textContent = note && note.bend ? `${note.prebend ? 'p' : ''}b${bendSteps(note.bend)}${note.release ? 'r' : ''}` : 'b';
   $('.tool[data-cmd="undo"]').disabled = !editor.canUndo();
   $('.tool[data-cmd="redo"]').disabled = !editor.canRedo();
   const ts = effectiveTimeSignature(editor.song, editor.cursor.m);
@@ -684,8 +692,8 @@ async function askTimeSignature() {
   const dlg = $('#dlg-ts');
   const form = $('#form-ts');
   const ts = effectiveTimeSignature(editor.song, editor.cursor.m);
-  form.num.value = String(ts[0]);
-  form.den.value = String(ts[1]);
+  pick(form.num, ts[0]);
+  pick(form.den, ts[1]);
   dlg.returnValue = '';
   dlg.showModal();
   dlg.addEventListener(
@@ -693,6 +701,44 @@ async function askTimeSignature() {
     () => {
       focusScore();
       if (dlg.returnValue === 'ok') editor.setTimeSignature(Number(form.num.value), Number(form.den.value));
+    },
+    { once: true },
+  );
+}
+
+// A picture of each shape for the buttons: the string's path in a 34 by 18 box.
+const BEND_PICTURES = {
+  bend: 'M2 15H9Q20 15 20 4M16.5 7.5L20 4L23.5 7.5',
+  'bend-release': 'M2 15H5Q14 15 14 4H17Q27 4 27 14M23.5 11L27 14.5L30.5 11',
+  prebend: 'M12 15V4M8.5 7.5L12 4L15.5 7.5M12 15H26',
+  'prebend-release': 'M8 15V4M4.5 7.5L8 4L11.5 7.5M8 4H14Q25 4 25 14M21.5 11L25 14.5L28.5 11',
+};
+
+/** Choose how far the notes bend, and whether they come back down. */
+function askBend() {
+  const [note] = editor.targetNotes();
+  if (!note) {
+    toast('Type a fret number first, then add the bend.');
+    return;
+  }
+  const dlg = $('#dlg-bend');
+  const form = $('#form-bend');
+  const sizes = BEND_SIZES.slice();
+  // A song from another app can have a size of its own, such as three quarters.
+  if (note.bend && !sizes.some((s) => s.value === note.bend)) sizes.push({ value: note.bend, name: 'As it is' });
+  const pill = (name, value, on, inner) => `<label class="shade"><input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}><span>${inner}</span></label>`;
+  $('#bend-sizes').innerHTML = sizes.map((s) => pill('size', s.value, s.value === (note.bend || 2), `<b>${bendSteps(s.value)}</b>${s.name}`)).join('');
+  $('#bend-shapes').innerHTML = BEND_SHAPES.map((s) => pill('shape', s.id, s === bendShape(note), `<svg viewBox="0 0 34 18" aria-hidden="true"><path d="${BEND_PICTURES[s.id]}"/></svg>${s.name}`)).join('');
+  $('#bend-off').hidden = !note.bend;
+  dlg.returnValue = '';
+  dlg.showModal();
+  form.querySelector('input:checked').focus();
+  dlg.addEventListener(
+    'close',
+    () => {
+      focusScore();
+      if (dlg.returnValue === 'ok') editor.setBend(Number(form.size.value), BEND_SHAPES.find((s) => s.id === form.shape.value));
+      else if (dlg.returnValue === 'off') editor.setBend();
     },
     { once: true },
   );
@@ -708,10 +754,7 @@ const COMMANDS = {
   dead: () => flag('dead'),
   ghost: () => flag('ghost'),
   harmonic: () => flag('harmonic'),
-  bend: () => {
-    const err = editor.cycleBend();
-    if (err) toast(err);
-  },
+  bend: () => askBend(),
   palmMute: () => editor.togglePalmMute(),
   strumDown: () => editor.toggleStrum('down'),
   strumUp: () => editor.toggleStrum('up'),
@@ -872,7 +915,10 @@ function handleKey(e) {
       flag('slide');
       return true;
     case 'b':
-      COMMANDS.bend();
+      {
+        const err = shift ? editor.cycleBendShape() : editor.cycleBend();
+        if (err) toast(err);
+      }
       return true;
     case 'v':
       flag('vibrato');
@@ -1084,8 +1130,27 @@ async function loadExample(item, message) {
 $('#file-song').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
-  if (!file) return;
+  if (file) openSongFile(file);
+});
+
+// iPhones and iPads grey out every file type they do not know, such as .gp5, so they get no list.
+if (APPLE && (/iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1)) $('#file-song').removeAttribute('accept');
+
+async function openSongFile(file) {
   try {
+    if (isGuitarPro(file.name)) {
+      toast(`Opening ${file.name}`, 20000);
+      const opened = await openGuitarPro(file);
+      if (!opened) {
+        toast('Nothing was opened.');
+        return;
+      }
+      const { song, note, recording } = opened;
+      setSong(song, { recording });
+      toast(`Opened "${song.title}"${recording ? ' with its recording as the backing track' : ''}. ${note}`.trim(), note || recording ? 8000 : 3200);
+      if (recording) keepTrack(song.id, recording, song.backingTrack.fileName);
+      return;
+    }
     const song = await store.readSongFile(file);
     if (store.listSongs().some((s) => s.id === song.id) && song.id !== editor.song.id) {
       // Keep the copy in the browser and the opened file apart.
@@ -1095,7 +1160,7 @@ $('#file-song').addEventListener('change', async (e) => {
   } catch (err) {
     toast(err.message, 5000);
   }
-});
+}
 
 // ------------------------------------------------------------------ song settings and new song
 
@@ -1111,8 +1176,8 @@ function fillSongForm(form, song, isNew) {
   form.tempo.value = String(isNew ? 100 : Math.round(song.tempo * 100) / 100);
   form.tsNum.innerHTML = TS_NUMERATORS.map((n) => `<option>${n}</option>`).join('');
   form.tsDen.innerHTML = TS_DENOMINATORS.map((n) => `<option>${n}</option>`).join('');
-  form.tsNum.value = String(isNew ? 4 : song.timeSignature[0]);
-  form.tsDen.value = String(isNew ? 4 : song.timeSignature[1]);
+  pick(form.tsNum, isNew ? 4 : song.timeSignature[0]);
+  pick(form.tsDen, isNew ? 4 : song.timeSignature[1]);
   // C major first, then the sharp keys, then the flat keys.
   const keys = [...KEYS.filter((k) => k.key >= 0), ...KEYS.filter((k) => k.key < 0).reverse()];
   form.key.innerHTML = keys.map((k) => `<option value="${k.key}">${keyName(k.key)}</option>`).join('');
@@ -1123,7 +1188,7 @@ function fillSongForm(form, song, isNew) {
 function fillTunings(form, instrument, current) {
   const inst = INSTRUMENTS[instrument];
   const preset = current ? matchTuning(instrument, current) : null;
-  const isCustom = current && !preset && current.length === inst.strings;
+  const isCustom = current && !preset && (current.length === inst.strings || instrument === editor.song.instrument);
   form.tuning.innerHTML = inst.tunings.map((t) => `<option value="${t.id}">${t.name}</option>`).join('') + '<option value="custom">Custom</option>';
   form.tuning.value = isCustom ? 'custom' : preset ? preset.id : inst.tunings[0].id;
   fillCustomStrings(form, instrument, isCustom ? current : (preset || inst.tunings[0]).notes);
@@ -1164,12 +1229,12 @@ function formTuning(form, instrument) {
 
 function updateSongWarn(form, song, isNew) {
   const warn = $('#song-warn');
-  const inst = INSTRUMENTS[form.instrument.value];
-  if (!isNew && inst.strings < song.tuning.length) {
+  const strings = formTuning(form, form.instrument.value).length;
+  if (!isNew && strings < song.tuning.length) {
     let lost = 0;
-    for (const m of song.measures) for (const b of m.beats) for (const n of b.notes) if (n.string >= inst.strings) lost++;
+    for (const m of song.measures) for (const b of m.beats) for (const n of b.notes) if (n.string >= strings) lost++;
     if (lost) {
-      warn.textContent = `${lost} note${lost > 1 ? 's' : ''} on strings ${inst.strings + 1} to ${song.tuning.length} will be removed. You can undo this.`;
+      warn.textContent = `${lost} note${lost > 1 ? 's' : ''} on strings ${strings + 1} to ${song.tuning.length} will be removed. You can undo this.`;
       warn.hidden = false;
       return;
     }
@@ -1197,6 +1262,7 @@ function openSongDialog(isNew = false) {
         fillCustomStrings(form, form.instrument.value, base ? base.notes : formTuning(form, form.instrument.value));
       }
       $('#custom-tuning').hidden = form.tuning.value !== 'custom';
+      updateSongWarn(form, song, isNew);
     }
     form.tuning.dataset.prev = form.tuning.value;
   };
@@ -1302,6 +1368,11 @@ function ensureBacking() {
   return editor.song.backingTrack;
 }
 
+/** Keep the audio with its song in this browser. Until the page closes it plays even when that fails. */
+function keepTrack(songId, blob, name) {
+  store.saveTrack(songId, blob, name).catch(() => toast('The audio is too large to keep in this browser. You will need to load it again next time.', 5000));
+}
+
 async function loadAudioFile(file) {
   if (!file) return;
   stopPlayback();
@@ -1316,7 +1387,7 @@ async function loadAudioFile(file) {
     engine.setVolume('track', s.backingTrack.volume);
     $('#vol-track').value = String(s.backingTrack.volume);
     $('#vol-track2').value = String(s.backingTrack.volume);
-    store.saveTrack(s.id, file, file.name).catch(() => toast('The audio is too large to keep in this browser. You will need to load it again next time.', 5000));
+    keepTrack(s.id, file, file.name);
     songChanged();
     updateSyncUI();
     syncPanel.fit();
@@ -1779,7 +1850,7 @@ function wire() {
   const printQuery = window.matchMedia('print');
   if (printQuery.addEventListener) printQuery.addEventListener('change', (e) => setPrinting(e.matches));
 
-  // Drag and drop: audio files become the backing track, .tablab files open.
+  // Drag and drop: audio files become the backing track, songs open.
   document.addEventListener('dragover', (e) => {
     if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
   });
@@ -1787,13 +1858,8 @@ function wire() {
     const file = e.dataTransfer && e.dataTransfer.files[0];
     if (!file) return;
     e.preventDefault();
-    if (/\.(tablab|json)$/i.test(file.name)) {
-      try {
-        setSong(await store.readSongFile(file), { message: `Opened "${file.name}"` });
-      } catch (err) {
-        toast(err.message, 5000);
-      }
-    } else if (file.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm)$/i.test(file.name)) {
+    if (/\.(tablab|json)$/i.test(file.name) || isGuitarPro(file.name)) openSongFile(file);
+    else if (file.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm)$/i.test(file.name)) {
       toggleSyncPanel(true);
       loadAudioFile(file);
     }

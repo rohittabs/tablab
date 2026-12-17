@@ -6,7 +6,7 @@
 // octave above how it sounds, as usual, with a small 8 under the clef.
 
 import { WHOLE } from '../core/constants.js';
-import { soundingPitch } from '../core/timing.js';
+import { isHeld, soundingPitch } from '../core/timing.js';
 import { GLYPHS } from './glyphs.js';
 
 export const NS = 8; // staff space in pixels
@@ -201,7 +201,7 @@ export function analyzeMeasure(song, timeline, mi) {
 }
 
 function levels(dur) {
-  return dur >= 32 ? 3 : dur >= 16 ? 2 : dur >= 8 ? 1 : 0;
+  return dur >= 64 ? 4 : dur >= 32 ? 3 : dur >= 16 ? 2 : dur >= 8 ? 1 : 0;
 }
 
 /** Width of the clef and key signature at the start of every line. */
@@ -223,7 +223,7 @@ function accidental(alter, x, y) {
   return glyph(name, x - 50 * S, y + HEAD_MID_Y * S);
 }
 
-const REST = { 1: 'rest1', 2: 'rest2', 4: 'rest4', 8: 'rest8', 16: 'rest16', 32: 'rest32' };
+const REST = { 1: 'rest1', 2: 'rest2', 4: 'rest4', 8: 'rest8', 16: 'rest16', 32: 'rest32', 64: 'rest32' };
 
 /**
  * The notation staff of one system. `top` is the y of the top staff line in the system SVG,
@@ -292,6 +292,12 @@ export function drawNotation(song, timeline, layout, sys, { top, left, right }) 
         if (n.ghost) {
           marks += `<text class="tl-paren" x="${f(hx - hw / 2 - 3)}" y="${f(hy + 3.5)}">(</text><text class="tl-paren" x="${f(hx + hw / 2 + 3)}" y="${f(hy + 3.5)}">)</text>`;
         }
+        if (isHeld(song, mi, bi, n)) {
+          // A bow from the same note in the beat before, or from the edge of the line.
+          const prev = bi ? meas.beatsX[bi - 1].x : meas === sys.measures[0] ? meas.x - 4 : sys.measures[sys.measures.indexOf(meas) - 1].beatsX.at(-1).x;
+          const ty = hy + (b.up ? 6 : -6);
+          marks += `<path class="tl-slur" d="M${f(prev + 5)} ${f(ty)} Q${f((prev + hx) / 2)} ${f(ty + (b.up ? 7 : -7))} ${f(hx - 5)} ${f(ty)}"/>`;
+        }
         if (h.acc !== null) {
           const ax = x - HEAD_W / 2 - 2.5 - (b.heads.some((k) => k.dx < 0) ? HEAD_W : 0) - (h.col + 1) * 8.5;
           marks += accidental(h.acc, ax, hy);
@@ -305,7 +311,7 @@ export function drawNotation(song, timeline, layout, sys, { top, left, right }) 
         const from = b.up ? Y(b.heads[0].y) : Y(b.heads[b.heads.length - 1].y);
         marks += `<line class="tl-nstem" x1="${f(stemX)}" y1="${f(from)}" x2="${f(stemX)}" y2="${f(Y(b.stemEnd))}"/>`;
         if (!b.beamed && dur >= 8) {
-          const name = `flag${levels(dur)}`;
+          const name = `flag${Math.min(3, levels(dur))}`; // shortcut: a lone 64th has three flags, add the fourth glyph if that matters
           const fy = Y(b.stemEnd);
           marks += b.up ? glyph(name, stemX - 0.4, fy + 1009 * S) : glyph(name, stemX - 0.4, fy - 1009 * S, 'tl-ink', true);
         }
@@ -321,7 +327,7 @@ export function drawNotation(song, timeline, layout, sys, { top, left, right }) 
       const dirY = g.up ? 1 : -1; // secondary beams move toward the notes
       const y0 = Y(g.end) + (g.up ? 0 : -thick);
       marks += `<rect class="tl-ink" x="${f(xs[0] - 0.4)}" y="${f(y0)}" width="${f(xs[xs.length - 1] - xs[0] + 0.8)}" height="${thick}"/>`;
-      for (let level = 2; level <= 3; level++) {
+      for (let level = 2; level <= 4; level++) {
         const y = y0 + dirY * (level - 1) * 0.75 * NS;
         g.items.forEach((bi, k) => {
           const lv = levels(measure.beats[bi].duration);

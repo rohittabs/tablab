@@ -25,12 +25,13 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Guitar and ukulele tabs.** Six string guitar (standard, drop D, open tunings and more) and four string ukulele (high G, low G, D tuning, baritone), or a custom tuning where you pick the note of each string. A capo on any fret up to 12, and a key signature.
 - **Standard notation.** Show the music as notes on a staff above the tab, or the tab alone. Sharps and flats follow the key signature.
 - **Fast keyboard entry.** Type fret numbers, move with the arrow keys, change note lengths with `-` and `=`. Every command has a shortcut (press `?` in the app to see them all).
-- **Techniques.** Hammer-ons and pull-offs, slides, bends, vibrato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
+- **Techniques.** Hammer-ons and pull-offs, slides, bends (from a quarter to two steps, with release and pre-bend), vibrato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
 - **Playback.** Hear the tab with a plucked string sound, with a moving playhead that follows the music.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
 - **Loops.** Loop the current bar or any selection to practice a tricky part.
 - **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them.
 - **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
+- **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
 - **Export.** Download a plain text tab, copy it, print it or save it as a PDF, or save the song as a `.tablab` file to share with your teacher or friends.
 - **Works offline.** After the first visit, TabLab opens without an internet connection. It can also be installed as an app from the browser menu.
 
@@ -58,6 +59,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 | `I` | Insert a beat |
 | `Enter` | New bar |
 | `H` `S` `B` `V` | Hammer-on or pull-off, slide, bend, vibrato |
+| `Shift` + `B` | Change the bend: release, pre-bend, pre-bend and release |
 | `X` `G` `N` `P` | Dead note, ghost note, harmonic, palm mute |
 | `D` `U` | Down or up strum |
 | `Shift` + `T` | Chord name or text above the beat |
@@ -144,6 +146,7 @@ js/ui/                editor commands, tab and notation drawing, saving, wavefor
 js/looks/             the themes: the stage, the pedals, and switching between them
 js/audio/             sound engine, plucked string synthesis, beat detection
 examples/             example songs
+vendor/               alphaTab, which reads Guitar Pro files
 assets/               logo, app icons, pictures of the themes, and the fonts with their licenses
 tests/                unit tests and browser tests
 tools/                local server, example, image and music symbol generators
@@ -154,5 +157,7 @@ tools/                local server, example, image and music symbol generators
 [MIT](LICENSE). The example songs are original pieces written for TabLab and may be used freely.
 
 The music symbols in the notation view (clef, noteheads, rests, flags, sharps, flats and naturals) are outlines from the [Noto Music](https://fonts.google.com/noto/specimen/Noto+Music) font, copyright The Noto Project Authors, used under the [SIL Open Font License 1.1](assets/fonts/NotoMusic-OFL.txt). `tools/make-glyphs.mjs` extracts them into `js/ui/glyphs.js`.
+
+Guitar Pro files are read with [alphaTab](https://alphatab.net) by Daniel Kuschny and contributors, used unchanged under the [Mozilla Public License 2.0](vendor/alphatab/LICENSE). Its source code is at [CoderLine/alphaTab](https://github.com/CoderLine/alphaTab).
 
 The fonts of On Stage and Retro are in `assets/fonts`, converted to WOFF2 and cut down to the characters TabLab needs: [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker), copyright 2010 Font Diner, Inc, under the [Apache License 2.0](assets/fonts/PermanentMarker-LICENSE.txt); [Shrikhand](https://fonts.google.com/specimen/Shrikhand), copyright 2015 Jonny Pinhorn, under the [SIL Open Font License 1.1](assets/fonts/Shrikhand-OFL.txt); and [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed), copyright 2017 The Barlow Project Authors, under the [SIL Open Font License 1.1](assets/fonts/BarlowCondensed-OFL.txt).

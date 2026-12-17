@@ -1,20 +1,26 @@
 // Plain text (ASCII) tab export, the format students paste into forums and chats.
 
+import { bendSteps } from './bends.js';
 import { DURATION_NAMES, INSTRUMENTS, keyName, matchTuning, stringLabels } from './constants.js';
 import { effectiveTimeSignature } from './model.js';
-import { connectedNote } from './timing.js';
+import { connectedNote, isHeld } from './timing.js';
 
-const PAD = { 1: 8, 2: 5, 4: 3, 8: 2, 16: 1, 32: 1 };
+const PAD = { 1: 8, 2: 5, 4: 3, 8: 2, 16: 1, 32: 1, 64: 1 };
 
-/** Text for one note, for example "7", "x", "(5)", "<12>", "7b9", "5h", "7/". */
+/** Text for one note, for example "7", "x", "(5)", "<12>", "7b9", "7b9r7", "7b¼", "5h", "7/". */
 export function noteText(song, m, b, note) {
+  if (isHeld(song, m, b, note)) return ''; // it rings on, so the line just goes on
   let core;
   if (note.dead) core = 'x';
   else if (note.harmonic) core = `<${note.fret}>`;
   else if (note.ghost) core = `(${note.fret})`;
   else core = String(note.fret);
   let suffix = '';
-  if (note.bend && !note.dead) suffix += 'b' + (note.fret + note.bend);
+  if (note.bend && !note.dead) {
+    // The fret the bend sounds like, or its size when that is between two frets.
+    suffix += (note.prebend ? 'pb' : 'b') + (Number.isInteger(note.bend) ? note.fret + note.bend : bendSteps(note.bend));
+    if (note.release) suffix += 'r' + note.fret;
+  }
   if (note.vibrato) suffix += '~';
   const next = connectedNote(song, m, b, note.string);
   if (note.hammer && next) suffix += next.note.fret >= note.fret ? 'h' : 'p';

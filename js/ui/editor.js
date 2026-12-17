@@ -1,6 +1,7 @@
 // Editing logic: cursor, selection, undo/redo, clipboard and every edit command.
 // No DOM here; the app calls these methods from keyboard shortcuts and toolbar buttons.
 
+import { BEND_SHAPES, applyBend, bendShape } from '../core/bends.js';
 import { DURATIONS, MAX_FRET } from '../core/constants.js';
 import {
   beatTicks, clone, createBeat, createMeasure, effectiveTimeSignature, fitDuration,
@@ -147,6 +148,14 @@ export class Editor {
       const b1 = m === sel.end.m ? sel.end.b : beats.length - 1;
       for (let b = b0; b <= b1; b++) fn(beats[b], m, b);
     }
+  }
+
+  /** Every note in the selection, or the one at the cursor. */
+  targetNotes() {
+    const notes = [];
+    if (this.hasSelection()) this._eachTargetBeat((beat) => notes.push(...beat.notes));
+    else notes.push(...this.beat().notes.filter((n) => n.string === this.cursor.s));
+    return notes;
   }
 
   clearSelection() {
@@ -334,6 +343,7 @@ export class Editor {
     if (note) {
       note.fret = fret;
       delete note.dead;
+      delete note.tie;
     } else {
       note = { string: c.s, fret };
       beat.notes.push(note);
@@ -552,12 +562,7 @@ export class Editor {
    */
   toggleNoteFlag(flag) {
     if (!NOTE_FLAGS.includes(flag)) return 'Unknown technique';
-    const targets = [];
-    if (this.hasSelection()) this._eachTargetBeat((beat) => targets.push(...beat.notes));
-    else {
-      const n = noteAt(this.beat(), this.cursor.s);
-      if (n) targets.push(n);
-    }
+    const targets = this.targetNotes();
     if (!targets.length) return 'Type a fret number first, then add the technique.';
     const on = !targets[0][flag];
     this.commit();
@@ -571,24 +576,28 @@ export class Editor {
     return null;
   }
 
-  /** Bend cycles: none, full (2 semitones), half (1), one and a half (3). */
-  cycleBend() {
-    const targets = [];
-    if (this.hasSelection()) this._eachTargetBeat((beat) => targets.push(...beat.notes));
-    else {
-      const n = noteAt(this.beat(), this.cursor.s);
-      if (n) targets.push(n);
-    }
+  /** Bend the notes by this much (nothing takes the bend away), in one of the shapes of bends.js. */
+  setBend(bend, shape) {
+    const targets = this.targetNotes();
     if (!targets.length) return 'Type a fret number first, then add the bend.';
-    const order = [undefined, 2, 1, 3];
-    const next = order[(order.indexOf(targets[0].bend) + 1) % order.length];
     this.commit();
-    for (const n of targets) {
-      if (next) n.bend = next;
-      else delete n.bend;
-    }
+    for (const n of targets) applyBend(n, bend, shape);
     this._changed('edit');
     return null;
+  }
+
+  /** The B key: none, full, half, quarter, one and a half, none. The shape stays. */
+  cycleBend() {
+    const [note] = this.targetNotes();
+    const order = [undefined, 2, 1, 0.5, 3];
+    return this.setBend(note && order[(order.indexOf(note.bend) + 1) % order.length], note);
+  }
+
+  /** Shift+B: bend, bend and release, pre-bend, pre-bend and release. Starts as a full bend and release. */
+  cycleBendShape() {
+    const [note] = this.targetNotes();
+    const next = note ? (BEND_SHAPES.indexOf(bendShape(note)) + 1) % BEND_SHAPES.length : 0;
+    return this.setBend((note && note.bend) || 2, BEND_SHAPES[next]);
   }
 
   togglePalmMute() {

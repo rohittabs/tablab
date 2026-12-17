@@ -95,7 +95,7 @@
     <div class="group" aria-label="Techniques">
       <button class="tool txt" type="button" data-cmd="hammer" title="Hammer-on or pull-off to the next note (H)">h/p</button>
       <button class="tool txt" type="button" data-cmd="slide" title="Slide to the next note (S)">/</button>
-      <button class="tool txt" type="button" data-cmd="bend" title="Bend: full, half, one and a half (B)">b</button>
+      <button class="tool txt" type="button" data-cmd="bend" aria-haspopup="dialog" title="Bend: quarter to two steps, with or without a release (B, Shift+B)">b</button>
       <button class="tool txt" type="button" data-cmd="vibrato" title="Vibrato (V)">~</button>
       <button class="tool txt" type="button" data-cmd="palmMute" title="Palm mute (P)">PM</button>
       <button class="tool txt" type="button" data-cmd="dead" title="Dead note (X)">x</button>
@@ -277,13 +277,22 @@
     <form method="dialog">
       <header><h2 id="lib-title">Open a song</h2><button class="btn ghost icon-only" value="close" aria-label="Close" formnovalidate><span class="ic" data-icon="close"></span></button></header>
       <div class="lib-actions">
-        <button class="btn primary" type="button" id="btn-open-file"><span class="ic" data-icon="folder"></span>Open a .tablab file</button>
+        <button class="btn primary" type="button" id="btn-open-file"><span class="ic" data-icon="folder"></span>Open a file</button>
         <button class="btn" type="button" id="btn-new-here"><span class="ic" data-icon="file"></span>New song</button>
+        <p class="muted">TabLab songs, and Guitar Pro files from version 3 to 8 (.gp3, .gp4, .gp5, .gpx and .gp).</p>
       </div>
       <h3>Examples</h3>
       <ul class="lib-list" id="lib-examples"></ul>
       <h3>Saved in this browser</h3>
       <ul class="lib-list" id="lib-songs"></ul>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-tracks" class="dialog" aria-labelledby="tracks-title">
+    <form method="dialog">
+      <header><h2 id="tracks-title">Choose a track</h2><button class="btn ghost icon-only" value="close" aria-label="Close"><span class="ic" data-icon="close"></span></button></header>
+      <p class="muted" id="tracks-what"></p>
+      <ul class="lib-list" id="tracks-list"></ul>
     </form>
   </dialog>
 
@@ -305,6 +314,19 @@
       <div class="ts-pick big"><select name="num" aria-label="Beats per bar"></select><span>/</span><select name="den" aria-label="Beat unit"></select></div>
       <footer>
         <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button class="btn primary" value="ok" type="submit">Apply</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-bend" class="dialog small" aria-labelledby="bend-title">
+    <form method="dialog" id="form-bend">
+      <header><h2 id="bend-title">Bend</h2></header>
+      <fieldset class="shades"><legend>How far, in whole steps</legend><div class="shade-list" id="bend-sizes"></div></fieldset>
+      <fieldset class="shades"><legend>What the string does</legend><div class="shade-list" id="bend-shapes"></div></fieldset>
+      <footer>
+        <button class="btn ghost" id="bend-off" value="off" type="submit">No bend</button>
+        <button class="btn ghost" value="cancel" type="submit">Cancel</button>
         <button class="btn primary" value="ok" type="submit">Apply</button>
       </footer>
     </form>
@@ -347,13 +369,13 @@
         </ul>
         <h3>Who made it</h3>
         <p>Rohit and the TabLab contributors. TabLab is free and open source under the MIT licence, and the code is <a href="https://github.com/rohittabs/tablab">on GitHub</a>, where you can also report a problem or ask for something new.</p>
-        <p class="about-small">Fonts: Permanent Marker by Font Diner, Shrikhand by Jonny Pinhorn, Barlow by Jeremy Tribby, and the music symbols from Noto Music. All are used under their open licences.</p>
+        <p class="about-small">Fonts: Permanent Marker by Font Diner, Shrikhand by Jonny Pinhorn, Barlow by Jeremy Tribby, and the music symbols from Noto Music. All are used under their open licences. Guitar Pro files are read with <a href="https://alphatab.net">alphaTab</a> by Daniel Kuschny and contributors, under the Mozilla Public License 2.0.</p>
       </div>
     </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <input type="file" id="file-song" accept=".tablab,.json,application/json" hidden>
+  <input type="file" id="file-song" accept=".tablab,.json,application/json,.gp,.gpx,.gp5,.gp4,.gp3,.gtp" hidden>
   <input type="file" id="file-audio" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm" hidden>
   <noscript><p class="noscript">TabLab needs JavaScript to run.</p></noscript>
 </body>

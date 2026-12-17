@@ -172,7 +172,7 @@ test('normalizeSong repairs bad input and rejects foreign files', () => {
     capo: -3,
     timeSignature: [4, 3],
     measures: [
-      { beats: [{ duration: 7, notes: [{ string: 9, fret: 1 }, { string: 1, fret: 99 }, { string: 1, fret: 3, hammer: true, bend: 5, evil: 'x' }, { string: 1, fret: 4 }] }], timeSignature: [3, 4] },
+      { beats: [{ duration: 7, notes: [{ string: 9, fret: 1 }, { string: 1, fret: 99 }, { string: 1, fret: 3, hammer: true, bend: 0.3, evil: 'x' }, { string: 1, fret: 4 }] }], timeSignature: [3, 4] },
       { beats: [] },
       'junk',
     ],

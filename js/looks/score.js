@@ -2,7 +2,7 @@
 // beat, and how each string moves while it rings. Nothing here touches the page.
 
 import { TPQ, stringLabels } from '../core/constants.js';
-import { connectedNote, previousNote } from '../core/timing.js';
+import { connectedNote, isHeld, previousNote } from '../core/timing.js';
 
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const lerp = (a, b, k) => a + (b - a) * k;
@@ -53,7 +53,7 @@ export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 /
  * { bars: [{ t, d, unit, beat }], groups: [{ t, d, m, b, notes, strum }], labels: [{ t, d, text }],
  *   marks: [{ t, name }], by: notes of each string, length, strings, names }
  * A bar has the length of one beat (`unit`) and how many beats came before it (`beat`).
- * A note is { t, d, s, f, text, bend, to, hammer, soft, muted, dead, vibrato, ghost, harmonic }, where
+ * A note is { t, d, s, f, text, bend, prebend, release, to, hammer, soft, muted, dead, vibrato, ghost, harmonic }, where
  * `to` is which way it slides, `hammer` joins it to the next note on its string, and `soft` is a note
  * reached that way.
  */
@@ -75,9 +75,20 @@ export function playScore(song, timeline) {
       const t = pos.start / TPQ;
       const d = pos.length / TPQ;
       if (beat.text) labels.push({ t, d, text: beat.text });
-      if (!beat.notes.length) return;
-      const notes = beat.notes.map((n) => {
+      // Where a note goes at its end: which way it slides, and whether it joins the next one.
+      const leads = (n) => {
         const next = n.slide || n.hammer ? connectedNote(song, m, b, n.string) : null;
+        return { to: n.slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0, hammer: !!(n.hammer && next) };
+      };
+      const picked = beat.notes.filter((n) => {
+        if (!isHeld(song, m, b, n)) return true;
+        const rings = by[n.string].at(-1);
+        rings.d += d;
+        Object.assign(rings, leads(n));
+        return false;
+      });
+      if (!picked.length) return;
+      const notes = picked.map((n) => {
         const prev = previousNote(song, m, b, n.string);
         const note = {
           t,
@@ -86,8 +97,9 @@ export function playScore(song, timeline) {
           f: n.fret,
           text: n.dead ? 'x' : String(n.fret),
           bend: n.bend || 0,
-          to: n.slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0,
-          hammer: !!(n.hammer && next),
+          prebend: !!n.prebend,
+          release: !!n.release,
+          ...leads(n),
           soft: !!(prev && (prev.note.hammer || prev.note.slide)),
           muted: !!beat.palmMute,
           dead: !!n.dead,
@@ -115,12 +127,16 @@ export function playScore(song, timeline) {
 
 /**
  * How far above its fret a note has moved, in string gaps, at u (0 to 1) through a note that lasts
- * `sec` seconds: up for a bend, towards the next note for a slide, to and fro for vibrato.
+ * `sec` seconds: up for a bend and back down when it is released, towards the next note for a slide, to and fro for vibrato.
  */
 export function rise(n, u, sec) {
   if (n.to) return n.to * 0.5 * ease((u - 0.5) / 0.28) * (1 - ease((u - 0.83) / 0.17));
   let y = 0;
-  if (n.bend) y += n.bend * 0.38 * ease((u - 0.06) / clamp(0.2 / sec, 0.16, 0.45));
+  if (n.bend) {
+    const up = n.prebend ? 1 : ease((u - 0.06) / clamp(0.2 / sec, 0.16, 0.45));
+    const down = n.release ? ease((u - 0.52) / clamp(0.3 / sec, 0.16, 0.34)) : 0;
+    y += Math.min(4, n.bend) * 0.38 * up * (1 - down);
+  }
   if (n.vibrato) y += (n.bend ? 0.14 : 0.19) * Math.sin(2 * Math.PI * 5.4 * u * sec) * ease((u - 0.1) / 0.3);
   return y;
 }

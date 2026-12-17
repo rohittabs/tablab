@@ -3,11 +3,12 @@
 
 import { WHOLE } from '../core/constants.js';
 import { stringLabels } from '../core/constants.js';
-import { connectedNote } from '../core/timing.js';
+import { bendLabel } from '../core/bends.js';
+import { connectedNote, isHeld, prevBeatPos } from '../core/timing.js';
 import { NS, analyzeMeasure, drawNotation, headerWidth } from './notation.js';
 
 export const LS = 13; // distance between strings
-const BASE = { 1: 66, 2: 46, 4: 33, 8: 25, 16: 20, 32: 17 };
+const BASE = { 1: 66, 2: 46, 4: 33, 8: 25, 16: 20, 32: 17, 64: 15 };
 const CLEF_W = 30;
 const TS_W = 22;
 const PAD_L = 11;
@@ -42,7 +43,7 @@ function beatNaturalWidth(beat, nextBeat, nb) {
   let need = 0;
   for (const n of beat.notes) {
     let e = fretLabel(n).length * 7 + 10;
-    if (n.bend) e += 14;
+    if (n.bend) e += (n.release ? 26 : 14) + (n.vibrato ? 22 : 0);
     if (n.hammer || n.slide) e += 6;
     need = Math.max(need, e);
   }
@@ -198,7 +199,7 @@ function restGlyph(dur, x, yc) {
     case 4:
       return `<path class="tl-rest" d="M${X(-1.5)} ${Y(-10)} L${X(3)} ${Y(-4.5)} L${X(-1.5)} ${Y(0.5)} L${X(3)} ${Y(5)} C${X(-1)} ${Y(3.5)} ${X(-3.5)} ${Y(7)} ${X(0)} ${Y(10)}"/>`;
     default: {
-      const flags = dur === 8 ? 1 : dur === 16 ? 2 : 3;
+      const flags = dur === 8 ? 1 : dur === 16 ? 2 : dur === 32 ? 3 : 4;
       let s = `<path class="tl-rest-thin" d="M${X(3.5)} ${Y(-7)} L${X(-1)} ${Y(8 + (flags - 1) * 3)}"/>`;
       for (let i = 0; i < flags; i++) {
         const oy = -7 + i * 5.5;
@@ -220,7 +221,7 @@ function beamUnit(ts) {
 }
 
 function levels(dur) {
-  return dur >= 32 ? 3 : dur >= 16 ? 2 : dur >= 8 ? 1 : 0;
+  return dur >= 64 ? 4 : dur >= 32 ? 3 : dur >= 16 ? 2 : dur >= 8 ? 1 : 0;
 }
 
 /** Rhythm marks (stems, beams, flags, dots, triplet numbers) for one measure. */
@@ -275,7 +276,7 @@ function drawRhythm(song, timeline, meas, sys) {
     if (gr.items.length < 2) continue;
     const xs = gr.items.map((bi) => meas.beatsX[bi].x);
     out += `<rect class="tl-ink" x="${xs[0]}" y="${stemBot - 2.6}" width="${(xs[xs.length - 1] - xs[0]).toFixed(1)}" height="2.6"/>`;
-    for (let level = 2; level <= 3; level++) {
+    for (let level = 2; level <= 4; level++) {
       const y = stemBot - 2.6 - (level - 1) * 4.5;
       gr.items.forEach((bi, k) => {
         const lv = levels(measure.beats[bi].duration);
@@ -311,7 +312,22 @@ function drawRhythm(song, timeline, meas, sys) {
   return out;
 }
 
-const BEND_LABEL = { 1: '½', 2: 'full', 3: '1½' };
+/**
+ * A bend next to its fret number: an arrow that curves up to how far it goes, straight up when the
+ * string is bent before it is picked, and a second one back down to the string for a release.
+ */
+function drawBend(note, x, y, tipY) {
+  const tipX = x + (note.prebend ? 4 : 9);
+  const f = (v) => v.toFixed(1);
+  const head = (hx, hy, back) => `<path class="tl-arrow" d="M${f(hx - 3)} ${f(hy + back)} L${f(hx)} ${f(hy)} L${f(hx + 3)} ${f(hy + back)} Z"/>`;
+  const up = note.prebend ? `M${f(tipX)} ${f(y)} V${f(tipY + 4)}` : `M${f(x)} ${f(y)} Q${f(tipX)} ${f(y)} ${f(tipX)} ${f(tipY + 4)}`;
+  let out = `<path class="tl-fxline" d="${up}"/>` + head(tipX, tipY, 5);
+  if (note.release) {
+    const endX = tipX + 11;
+    out += `<path class="tl-fxline" d="M${f(tipX + 2)} ${f(tipY)} Q${f(endX)} ${f(tipY)} ${f(endX)} ${f(y - 4)}"/>` + head(endX, y, -5);
+  }
+  return out + `<text class="tl-fx" x="${f(tipX + 3)}" y="${f(tipY - 2)}">${bendLabel(note.bend)}</text>`;
+}
 
 /** Draw one system as a standalone SVG string. */
 export function renderSystem(song, timeline, layout, sys, { warnings = true } = {}) {
@@ -419,21 +435,23 @@ export function renderSystem(song, timeline, layout, sys, { warnings = true } = 
         const label = fretLabel(note);
         const w = label.length * 7 + 3;
         bg += `<rect class="tl-knock" x="${(x - w / 2).toFixed(1)}" y="${y - 6.5}" width="${w}" height="13"/>`;
-        const cls = note.ghost ? 'tl-fret tl-ghost' : 'tl-fret';
+        const held = isHeld(song, mi, bi, note);
+        const cls = note.ghost || held ? 'tl-fret tl-ghost' : 'tl-fret';
         notes += `<text class="${cls}" x="${x.toFixed(1)}" y="${y + 4.3}">${escapeXml(label)}</text>`;
         if (note.vibrato) {
-          let d = `M${(x - 5).toFixed(1)} ${rowFxY}`;
-          const len = Math.max(14, pos.right - pos.left - 4);
+          const from = note.bend ? x + w / 2 + 32 : x - 5; // after the size of the bend
+          let d = `M${from.toFixed(1)} ${rowFxY}`;
+          const len = Math.max(14, pos.right - pos.left - 4 - (from - x + 5));
           for (let k = 0; k < len / 6; k++) d += ' q1.5 -3 3 0 t3 0';
           deco += `<path class="tl-vib" d="${d}"/>`;
         }
-        if (note.bend) {
-          const bx = x + w / 2 + 1;
-          const tipX = bx + 9;
-          const tipY = st - 5;
-          deco += `<path class="tl-fxline" d="M${bx.toFixed(1)} ${y} Q${tipX.toFixed(1)} ${y} ${tipX.toFixed(1)} ${tipY + 4}"/>`;
-          deco += `<path class="tl-arrow" d="M${(tipX - 3).toFixed(1)} ${tipY + 5} L${tipX.toFixed(1)} ${tipY} L${(tipX + 3).toFixed(1)} ${tipY + 5} Z"/>`;
-          deco += `<text class="tl-fx" x="${(tipX + 3).toFixed(1)}" y="${tipY - 2}">${BEND_LABEL[note.bend]}</text>`;
+        if (note.bend) deco += drawBend(note, x + w / 2 + 1, y, st - 8);
+        if (held) {
+          // A bow from the beat that started it, or from the edge of the line.
+          const prev = prevBeatPos(song, mi, bi);
+          const loc = findBeat(layout, prev.m, prev.b);
+          const x1 = loc.sys === sys ? loc.pos.x + 5 : meas.x + 2;
+          deco += `<path class="tl-slur" d="M${x1.toFixed(1)} ${y + 6} Q${((x1 + x - 5) / 2).toFixed(1)} ${y + 12} ${(x - 5).toFixed(1)} ${y + 6}"/>`;
         }
         if (note.hammer || note.slide) {
           const target = connectedNote(song, mi, bi, note.string);

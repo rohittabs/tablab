@@ -6,8 +6,8 @@ export const TPQ = 960;
 /** Ticks in a whole note. */
 export const WHOLE = TPQ * 4;
 
-/** Supported note values, as the denominator (1 = whole, 4 = quarter, 32 = thirty-second). */
-export const DURATIONS = [1, 2, 4, 8, 16, 32];
+/** Supported note values, as the denominator (1 = whole, 4 = quarter, 64 = sixty-fourth). */
+export const DURATIONS = [1, 2, 4, 8, 16, 32, 64];
 
 export const DURATION_NAMES = {
   1: 'Whole',
@@ -16,9 +16,11 @@ export const DURATION_NAMES = {
   8: 'Eighth',
   16: 'Sixteenth',
   32: 'Thirty-second',
+  64: 'Sixty-fourth',
 };
 
-export const MAX_FRET = 24;
+export const MAX_FRET = 24; // what can be typed
+export const LAST_FRET = 36; // what a song from another app can have
 export const MIN_TEMPO = 20;
 export const MAX_TEMPO = 320;
 export const MIN_SPEED = 0.25;
@@ -130,4 +132,4 @@ export function keyName(key, { long = true } = {}) {
 }
 
 /** Notes a custom tuning can use for each instrument (MIDI numbers, lowest to highest). */
-export const TUNING_RANGE = { guitar: [24, 76], ukulele: [43, 81] };
+export const TUNING_RANGE = { guitar: [18, 76], ukulele: [43, 81] };

@@ -60,6 +60,7 @@ test('every page works offline and is published', () => {
     assert.ok(sw.includes(`'${page}'`), `${page} is missing from the offline cache list in sw.js`);
     assert.ok(copy.split(/\s+/).includes(page), `${page} is not copied to the website in pages.yml`);
   }
+  for (const dir of ['css', 'js', 'assets', 'examples', 'vendor']) assert.ok(copy.split(/\s+/).includes(dir), `${dir} is not copied to the website in pages.yml`);
   // The pages' own styles are cached too.
   for (const css of readdirSync(join(ROOT, 'css'))) assert.ok(sw.includes(`'css/${css}'`), `css/${css} is missing from sw.js`);
   // Published straight from the branch, the files are served as they are, not run through Jekyll.

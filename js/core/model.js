@@ -7,18 +7,19 @@
 // Measure
 //   { beats: [Beat], timeSignature?: [num, den] (a change that starts here), section?: string }
 // Beat
-//   { duration: 1|2|4|8|16|32, dotted: bool, triplet: bool, notes: [Note],
+//   { duration: 1|2|4|8|16|32|64, dotted: bool, triplet: bool, notes: [Note],
 //     strum?: 'down'|'up', text?: string, palmMute?: true }
 // Note
-//   { string: 0 (highest) .. n-1, fret: 0..24, hammer?, slide?, bend?: 1|2|3 (semitones),
-//     vibrato?, dead?, ghost?, harmonic? }
+//   { string: 0 (highest) .. n-1, fret: 0..36, hammer?, slide?, bend?: semitones (0.5 is a quarter
+//     bend), prebend?, release?, tie? (rings on from the beat before), vibrato?, dead?, ghost?, harmonic? }
 
-import { DURATIONS, INSTRUMENTS, MAX_FRET, MAX_TEMPO, MIN_TEMPO, TS_DENOMINATORS, WHOLE } from './constants.js';
+import { applyBend, isBend } from './bends.js';
+import { DURATIONS, INSTRUMENTS, LAST_FRET, MAX_TEMPO, MIN_TEMPO, TS_DENOMINATORS, WHOLE } from './constants.js';
 
 export const FORMAT = 'tablab';
 export const VERSION = 1;
 
-export const NOTE_FLAGS = ['hammer', 'slide', 'vibrato', 'dead', 'ghost', 'harmonic'];
+export const NOTE_FLAGS = ['hammer', 'slide', 'vibrato', 'dead', 'ghost', 'harmonic', 'tie'];
 
 export function uid() {
   const a = new Uint8Array(8);
@@ -161,10 +162,10 @@ function normalizeNote(raw, stringCount) {
   const string = Number(raw.string);
   const fret = Number(raw.fret);
   if (!Number.isInteger(string) || string < 0 || string >= stringCount) return null;
-  if (!Number.isInteger(fret) || fret < 0 || fret > MAX_FRET) return null;
+  if (!Number.isInteger(fret) || fret < 0 || fret > LAST_FRET) return null;
   const n = { string, fret };
   for (const f of NOTE_FLAGS) if (raw[f] === true) n[f] = true;
-  if ([1, 2, 3].includes(raw.bend)) n.bend = raw.bend;
+  if (isBend(raw.bend)) applyBend(n, raw.bend, { prebend: raw.prebend === true, release: raw.release === true });
   return n;
 }
 

@@ -19,7 +19,7 @@ export const SHORTCUTS = [
   {
     title: 'Note length',
     items: [
-      [['-', '='], 'Shorter or longer note (whole, half, quarter, eighth, 16th, 32nd)'],
+      [['-', '='], 'Shorter or longer note (whole, half, quarter, eighth, 16th, 32nd, 64th)'],
       [['.'], 'Dotted note'],
       [['T'], 'Triplet'],
       [['R'], 'Make the beat a rest'],
@@ -30,7 +30,8 @@ export const SHORTCUTS = [
     items: [
       [['H'], 'Hammer-on or pull-off to the next note'],
       [['S'], 'Slide to the next note'],
-      [['B'], 'Bend: full, then half, then one and a half, then off'],
+      [['B'], 'Bend: full, then half, quarter, one and a half, then off'],
+      [['Shift', 'B'], 'Bend and release, then pre-bend, then pre-bend and release'],
       [['V'], 'Vibrato'],
       [['X'], 'Dead (muted) note'],
       [['G'], 'Ghost note'],

@@ -1,7 +1,7 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v3';
+const CACHE = 'tablab-v4';
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -19,7 +19,9 @@ const CORE = [
   'css/tour-looks.css',
   'manifest.webmanifest',
   'js/main.js',
+  'js/core/bends.js',
   'js/core/constants.js',
+  'js/core/guitarPro.js',
   'js/core/model.js',
   'js/core/timing.js',
   'js/core/textTab.js',
@@ -28,6 +30,7 @@ const CORE = [
   'js/ui/notation.js',
   'js/ui/glyphs.js',
   'js/ui/storage.js',
+  'js/ui/guitarPro.js',
   'js/ui/syncPanel.js',
   'js/ui/icons.js',
   'js/ui/shortcuts.js',
@@ -54,6 +57,7 @@ const CORE = [
   'js/audio/pluck.js',
   'js/audio/analysis.js',
   'js/tour.js',
+  'vendor/alphatab/alphaTab.min.js',
   'assets/fonts/BarlowCondensed-Bold.woff2',
   'assets/fonts/BarlowCondensed-SemiBold.woff2',
   'assets/fonts/PermanentMarker-Regular.woff2',

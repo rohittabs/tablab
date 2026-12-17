@@ -188,6 +188,25 @@ export class SyncMap {
   }
 }
 
+/** Does this note ring on from the beat before, instead of being picked again? */
+export function isHeld(song, m, b, note) {
+  if (!note.tie) return false;
+  const prev = previousNote(song, m, b, note.string);
+  return !!prev && prev.note.fret === note.fret;
+}
+
+/** How long a note rings in ticks with the beats that hold it, and the last of those: { ticks, end: { m, b, note } }. */
+export function ringOf(song, timeline, m, b, note) {
+  let ticks = timeline.measures[m].beats[b].length;
+  let end = { m, b, note };
+  for (let next = connectedNote(song, m, b, note.string); next; next = connectedNote(song, next.m, next.b, note.string)) {
+    if (!next.note.tie || next.note.fret !== note.fret) break;
+    ticks += timeline.measures[next.m].beats[next.b].length;
+    end = next;
+  }
+  return { ticks, end };
+}
+
 const HARMONIC_OFFSETS = { 12: 12, 24: 24, 7: 19, 19: 19, 5: 24, 4: 28, 9: 28, 16: 28, 3: 31 };
 
 /** Pitch that a note sounds, including harmonics and capo. */
@@ -226,12 +245,13 @@ export function buildEvents(song, timeline, fromTick = 0, toTick = Infinity) {
       const notes = [];
       const order = beat.notes.slice().sort((a, b) => (beat.strum === 'up' ? a.string - b.string : b.string - a.string));
       order.forEach((note, idx) => {
+        if (isHeld(song, mt.index, bi, note)) return;
         const prev = previousNote(song, mt.index, bi, note.string);
-        const next = connectedNote(song, mt.index, bi, note.string);
+        const { ticks, end } = ringOf(song, timeline, mt.index, bi, note);
         const ev = {
           string: note.string,
           midi: soundingPitch(song, note),
-          ticks: pos.length,
+          ticks,
           velocity: note.ghost ? 0.38 : 0.82,
           legato: !!(prev && (prev.note.hammer || prev.note.slide)),
           strumIndex: beat.strum ? idx : 0,
@@ -241,7 +261,10 @@ export function buildEvents(song, timeline, fromTick = 0, toTick = Infinity) {
         if (note.vibrato) ev.vibrato = true;
         if (note.harmonic) ev.harmonic = true;
         if (note.bend) ev.bend = note.bend;
-        if (note.slide) {
+        if (note.prebend) ev.prebend = true;
+        if (note.release) ev.release = true;
+        if (end.note.slide) {
+          const next = connectedNote(song, end.m, end.b, note.string);
           if (next) ev.glideTo = soundingPitch(song, next.note);
           else ev.glideTo = ev.midi - 5; // slide out downwards
         }

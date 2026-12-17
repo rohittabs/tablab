@@ -80,7 +80,7 @@ test('shorter, longer, dotted and triplet', () => {
   for (let i = 0; i < 10; i++) e.longer();
   assert.equal(e.beat().duration, 1);
   for (let i = 0; i < 10; i++) e.shorter();
-  assert.equal(e.beat().duration, 32);
+  assert.equal(e.beat().duration, 64);
 });
 
 test('delete and backspace rules', () => {
@@ -121,8 +121,18 @@ test('techniques need a note and respect exclusivity', () => {
   e.cycleBend();
   assert.equal(e.beat().notes[0].bend, 1);
   e.cycleBend();
+  assert.equal(e.beat().notes[0].bend, 0.5, 'a quarter bend');
+  e.cycleBend();
   e.cycleBend();
   assert.equal(e.beat().notes[0].bend, undefined);
+  e.cycleBendShape();
+  assert.deepEqual(e.beat().notes[0], { string: 0, fret: 5, slide: true, bend: 2, release: true });
+  e.cycleBend();
+  assert.equal(e.beat().notes[0].release, true, 'another size keeps the shape');
+  e.cycleBendShape();
+  assert.deepEqual([e.beat().notes[0].prebend, e.beat().notes[0].release], [true, undefined]);
+  e.setBend();
+  assert.deepEqual(e.beat().notes[0], { string: 0, fret: 5, slide: true });
   e.togglePalmMute();
   assert.equal(e.beat().palmMute, true);
   e.toggleStrum('down');
