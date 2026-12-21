@@ -6,7 +6,7 @@ import { createSong, effectiveTimeSignature, measureCapacity, measureContentTick
 import { SyncMap, buildTimeline, comparePos, locateTick } from './core/timing.js';
 import { describeDuration, songToText } from './core/textTab.js';
 import { Editor } from './ui/editor.js';
-import { LS, findBeat, hitTest, layoutScore, renderSystem } from './ui/render.js';
+import { LS, escapeXml, findBeat, hitTest, layoutScore, renderSystem } from './ui/render.js';
 import { AudioEngine } from './audio/engine.js';
 import { SyncPanel } from './ui/syncPanel.js';
 import { ICONS } from './ui/icons.js';
@@ -252,6 +252,7 @@ function updateOverlay() {
       }
     }
   };
+  updateLoopChip();
   if (loopOn) {
     const lr = clampRange(loopBeats());
     each(lr.start, lr.end, (loc) => add(loc.sys.index, beatBand(loc, 'tl-loop')));
@@ -610,6 +611,65 @@ function setLoop(on) {
     }
     startPlayback(tick, { countIn: 0 });
   }
+}
+
+/** The bars of the loop in words, counted from 1: "bar 3", "bars 3 to 6", or with beats for part of a bar. */
+function loopWords() {
+  const r = clampRange(loopBeats());
+  const ms = editor.song.measures;
+  const whole = r.bars || (r.start.b === 0 && r.end.b === ms[r.end.m].beats.length - 1);
+  if (whole) return r.start.m === r.end.m ? `bar ${r.start.m + 1}` : `bars ${r.start.m + 1} to ${r.end.m + 1}`;
+  return `bar ${r.start.m + 1} beat ${r.start.b + 1} to bar ${r.end.m + 1} beat ${r.end.b + 1}`;
+}
+
+/** Show which bars loop, on the label above the player, while a loop is on. */
+function updateLoopChip() {
+  const chip = $('#loop-chip');
+  chip.hidden = !loopOn;
+  if (!loopOn) return;
+  const text = `Looping ${loopWords()}`;
+  const label = $('#loop-chip-text');
+  if (label.textContent !== text) label.textContent = text;
+  chip.setAttribute('aria-label', `${text}. Choose the bars to loop`);
+}
+
+/** Choose the bars to loop, from a list of the bars with their section names. */
+function askLoop() {
+  const dlg = $('#dlg-loop');
+  const ms = editor.song.measures;
+  const r = clampRange(loopBeats());
+  let section = '';
+  const options = ms.map((m, i) => {
+    if (m.section) section = m.section;
+    const name = section ? ` · ${escapeXml(section)}` : '';
+    return `<option value="${i}">${i + 1}${name}</option>`;
+  }).join('');
+  for (const [id, value] of [['#loop-from', r.start.m], ['#loop-to', r.end.m]]) {
+    const sel = $(id);
+    sel.innerHTML = options;
+    sel.value = String(value);
+  }
+  $('#loop-off').hidden = !loopOn;
+  dlg.returnValue = '';
+  dlg.showModal();
+  $('#loop-from').focus();
+  dlg.addEventListener(
+    'close',
+    () => {
+      focusScore();
+      if (dlg.returnValue === 'off') {
+        setLoop(false);
+        toast('Loop off', 1200);
+      } else if (dlg.returnValue === 'ok') {
+        let from = Number($('#loop-from').value);
+        let to = Number($('#loop-to').value);
+        if (from > to) [from, to] = [to, from];
+        loopBars(from, to);
+        toast(`Looping ${loopWords()}`, 1500);
+      }
+    },
+    { once: true },
+  );
 }
 
 function toggleLoop() {
@@ -971,7 +1031,8 @@ function handleKey(e) {
       toast(prefs.countIn ? `Count-in: ${prefs.countIn} bar${prefs.countIn > 1 ? 's' : ''}` : 'Count-in off', 1200);
       return true;
     case 'l':
-      toggleLoop();
+      if (shift) askLoop();
+      else toggleLoop();
       return true;
     case '[':
       setSpeed(prefs.speed - 0.05);
@@ -1796,6 +1857,7 @@ function wire() {
     setLoop(!loopOn);
     focusScore();
   });
+  $('#loop-chip').addEventListener('click', () => askLoop());
   $('#btn-countin').addEventListener('click', () => {
     setCountIn((prefs.countIn + 1) % 3);
     focusScore();
@@ -1968,6 +2030,8 @@ window.tablab = {
   startPlayback,
   stopPlayback,
   setLoop,
+  loopBars,
+  askLoop,
   setSpeed,
   looks,
   loadAudioFile,

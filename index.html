@@ -181,10 +181,11 @@
   </section>
 
   <footer class="player" aria-label="Player">
+    <button id="loop-chip" class="loop-chip" type="button" title="Choose the bars to loop (Shift+L)" hidden><span class="ic" data-icon="loop"></span><span id="loop-chip-text">Looping bar 1</span><span class="change">Change</span></button>
     <div class="pgroup">
       <button id="btn-rewind" class="pbtn" type="button" aria-label="Back to the start" title="Back to the start (Ctrl+Home)"><span class="ic" data-icon="rewind"></span></button>
       <button id="btn-play" class="pbtn play" type="button" aria-label="Play" title="Play or pause (Space)"><span class="ic" data-icon="play"></span><span class="word">Play</span></button>
-      <button id="btn-loop" class="pbtn toggle" type="button" aria-pressed="false" title="Loop the selection or the current bar (L)"><span class="ic" data-icon="loop"></span><span class="word">Again!</span></button>
+      <button id="btn-loop" class="pbtn toggle" type="button" aria-pressed="false" title="Loop the selection or the current bar (L). Shift+L chooses the bars."><span class="ic" data-icon="loop"></span><span class="word">Again!</span></button>
     </div>
     <div class="pgroup">
       <button id="btn-countin" class="pbtn toggle wide" type="button" aria-pressed="false" title="Count-in before playing (C)"><span class="ic" data-icon="countin"></span><span id="countin-label">Off</span></button>
@@ -304,6 +305,22 @@
       <footer>
         <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
         <button class="btn primary" value="ok" type="submit">OK</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-loop" class="dialog small" aria-labelledby="loop-title">
+    <form method="dialog" id="form-loop">
+      <header><h2 id="loop-title">Loop bars</h2></header>
+      <p class="muted">These bars play again and again, and the backing track loops with them.</p>
+      <div class="loop-pick">
+        <label class="field">From bar <select name="from" id="loop-from"></select></label>
+        <label class="field">to bar <select name="to" id="loop-to"></select></label>
+      </div>
+      <footer>
+        <button class="btn ghost" id="loop-off" value="off" type="submit">Loop off</button>
+        <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button class="btn primary" value="ok" type="submit">Loop</button>
       </footer>
     </form>
   </dialog>

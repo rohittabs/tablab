@@ -249,3 +249,69 @@ for (const look of ['stage', 'retro']) {
     });
   });
 }
+
+for (const look of ['classic', 'stage', 'retro']) {
+  describe(`choosing the bars to loop in ${look}`, () => {
+    const chip = (page) => page.evaluate(() => {
+      const el = document.querySelector('#loop-chip');
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { shown: el.checkVisibility(), text: document.querySelector('#loop-chip-text').textContent, onTop: !!top && el.contains(top), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, tall: r.height >= 24 };
+    });
+
+    it('picks the bars with Shift+L, shows them above the player, and turns off', async () => {
+      const page = await openIn(look);
+      for (const view of look === 'classic' ? ['write'] : ['show', 'write']) {
+        if (look !== 'classic') await page.evaluate((v) => window.tablab.looks.setView(v), view);
+        assert.equal((await chip(page)).shown, false, 'no label without a loop');
+        await page.keyboard.press('Shift+L');
+        await page.waitForSelector('#dlg-loop[open]');
+        assert.ok(await page.isHidden('#loop-off'), 'nothing to turn off yet');
+        await page.selectOption('#loop-from', '2');
+        await page.selectOption('#loop-to', '1'); // the wrong way round on purpose
+        await page.click('#dlg-loop button[value=ok]');
+        await page.waitForSelector('#btn-loop[aria-pressed=true]', { state: 'attached' });
+        const c = await chip(page);
+        assert.deepEqual(c, { shown: true, text: 'Looping bars 2 to 3', onTop: true, inside: true, tall: true }, view);
+        assert.equal(await page.getAttribute('#btn-loop', 'aria-pressed'), 'true');
+
+        await page.click('#loop-chip');
+        await page.waitForSelector('#dlg-loop[open]');
+        assert.deepEqual(await page.evaluate(() => [document.querySelector('#loop-from').value, document.querySelector('#loop-to').value]), ['1', '2'], 'opens on the bars that loop');
+        assert.ok(await page.isVisible('#loop-off'));
+        await page.click('#loop-off');
+        await page.waitForSelector('#btn-loop[aria-pressed=false]', { state: 'attached' });
+        assert.equal((await chip(page)).shown, false);
+      }
+      assert.deepEqual(page.errors, []);
+    });
+
+    it('loops the chosen bars while the song plays, and fits a phone', async () => {
+      const page = await openIn(look, { context: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, viewport: { width: 390, height: 844 } });
+      await page.evaluate(() => {
+        window.tablab.setSpeed(1.5);
+        return window.tablab.startPlayback(0, { countIn: 0 });
+      });
+      await playing(page);
+      await page.evaluate(() => window.tablab.loopBars(1, 1));
+      await page.waitForFunction(() => !!window.tablab.engine.loop && window.tablab.engine.isPlaying());
+      const { loop, bar } = await page.evaluate(() => {
+        const { engine, timeline } = window.tablab;
+        const m = (timeline || {}).measures;
+        return { loop: [engine.loop.startTick, engine.loop.endTick], bar: m ? [m[1].start, m[2].start] : null };
+      });
+      if (bar) assert.deepEqual(loop, bar, 'bar 2 exactly');
+      assert.deepEqual(await chip(page), { shown: true, text: 'Looping bar 2', onTop: true, inside: true, tall: true });
+      await page.waitForFunction(() => {
+        const p = window.tablab.engine.position();
+        return p && p.tick >= window.tablab.engine.loop.startTick;
+      });
+      await page.waitForTimeout(2000); // two bars at 1.5x: it must have gone round at least once
+      const tick = await page.evaluate(() => window.tablab.engine.position().tick);
+      assert.ok(tick >= loop[0] && tick < loop[1], `still inside bar 2 (${tick})`);
+      await page.evaluate(() => window.tablab.stopPlayback());
+      await stopped(page);
+      assert.deepEqual(page.errors, []);
+    });
+  });
+}

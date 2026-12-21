@@ -28,7 +28,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Techniques.** Hammer-ons and pull-offs, slides, bends (from a quarter to two steps, with release and pre-bend), vibrato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
 - **Playback.** Hear the tab with a plucked string sound, with a moving playhead that follows the music.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
-- **Loops.** Loop the current bar or any selection to practice a tricky part.
+- **Loops.** Loop the current bar or any selection to practice a tricky part, or press Shift+L to pick the bars by number. It works the same in every theme, and a label above the player shows which bars loop.
 - **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them. Change the song tempo and the recording follows it, faster or slower, without changing its pitch.
 - **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
 - **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
@@ -66,6 +66,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 | `Shift` + `M` | Section label (Verse, Chorus, ...) |
 | `Space` | Play or pause |
 | `L` `M` `C` | Loop, metronome, count-in |
+| `Shift` + `L` | Choose the bars to loop |
 | `[` `]` | Practice speed slower or faster |
 | `Shift` + `N` | Show or hide standard notation above the tab |
 | `W` | On Stage and Retro: write the tab, or back to playing |

@@ -48,6 +48,7 @@ export const SHORTCUTS = [
       [['Space'], 'Play or pause from the cursor'],
       [['Esc'], 'Stop, or clear the selection'],
       [['L'], 'Loop the selection or the current bar'],
+      [['Shift', 'L'], 'Choose the bars to loop'],
       [['M'], 'Metronome on or off'],
       [['C'], 'Count-in: off, 1 bar, 2 bars'],
       [['[', ']'], 'Practice speed slower or faster'],

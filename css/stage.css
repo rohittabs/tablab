@@ -243,3 +243,6 @@
   [data-look="stage"] .player .pbtn.play { min-width: 74px; }
   [data-look="stage"][data-view] .step { min-width: 36px; }
 }
+
+/* The loop label sits above the strip of bars, so both ends of the loop can still be dragged. */
+[data-look="stage"] .loop-chip { transform: translate(-50%, -30px); }
