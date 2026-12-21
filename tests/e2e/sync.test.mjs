@@ -30,16 +30,18 @@ after(async () => {
   await env.close();
 });
 
-async function prepare(speed, songTempo = 120) {
+/** exact: false plays the recording with the browser's <audio> element, as when TabLab cannot stretch it itself. */
+async function prepare(speed, songTempo = 120, { exact = true } = {}) {
   const page = await env.open({ sampleRate: GRAPH_RATE });
   await page.evaluate(
-    ({ FIRST, songTempo }) => {
+    ({ FIRST, songTempo, exact }) => {
       const measures = [];
       for (let m = 0; m < 8; m++) measures.push({ beats: [0, 1, 2, 3].map(() => ({ duration: 4, dotted: false, triplet: false, notes: [{ string: 0, fret: 0 }] })) });
       window.tablab.openSong({ format: 'tablab', version: 1, id: 'sync-test', title: 'Sync test', instrument: 'guitar', tuning: [64, 59, 55, 50, 45, 40], capo: 0, tempo: songTempo, timeSignature: [4, 4], measures, backingTrack: { fileName: 'pulses.wav', offset: FIRST, tempo: 120, volume: 1, syncPoints: [] } });
       window.tablab.prefs.countIn = 0;
+      window.tablab.engine.useStretch = exact;
     },
-    { FIRST, songTempo },
+    { FIRST, songTempo, exact },
   );
   await page.click('#btn-track');
   await page.setInputFiles('#file-audio', { name: 'pulses.wav', mimeType: 'audio/wav', buffer: pulses() });
@@ -98,43 +100,65 @@ function errors(page, fromCtx = 0) {
 const ms = (x) => (x * 1000).toFixed(1);
 
 describe('backing track sync accuracy', () => {
+  /** Play for about 5.5 s and time every click after the first quarter second. */
+  async function measure(page, label) {
+    const start = await page.evaluate(() => window.tablab.engine.ctx.currentTime);
+    await page.keyboard.press('Space');
+    // For the log: how far the recording's own clock is from the song clock, every 250 ms.
+    const gaps = [];
+    for (let i = 0; i < 22; i++) {
+      await page.waitForTimeout(250);
+      gaps.push(await page.evaluate(() => {
+        const e = window.tablab.engine;
+        const tp = e.trackPosition();
+        return tp.playing ? tp.heard - e.timeAt(e.ctx.currentTime) : NaN;
+      }));
+    }
+    // The first quarter second is left out: a time stretcher fades the sound in there, which can move
+    // the very first click's attack (the late start test below covers starting).
+    const errs = await errors(page, start + 0.25);
+    const st = await page.evaluate(() => ({ rate: window.tablab.engine.rate, exact: window.tablab.engine.exact }));
+    await page.keyboard.press('Space');
+    assert.ok(errs.length >= 4, 'clicks heard: ' + errs.length);
+    const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
+    const worst = Math.max(...errs.map(Math.abs));
+    console.log(`  ${label} (rate ${st.rate}, ${st.exact ? 'TabLab stretch' : '<audio> element'}): ${errs.length} clicks, mean ${ms(mean)} ms, worst ${ms(worst)} ms, all: ${errs.map(ms).join(' ')}`);
+    console.log(`    recording minus song clock as the audio thread reports it, every 250 ms: ${gaps.map(ms).join(' ')}`);
+    return { mean, worst, ...st };
+  }
+
   // [practice speed, song tempo]: the recording is at 120 BPM, so a song tempo of 90 plays it at 75%.
-  // Above 1.5 times as fast, Chromium's time stretcher skips most of these short clicks (music still
-  // sounds), so they cannot be timed there.
-  for (const [speed, songTempo] of [[1, 120], [0.75, 120], [0.5, 120], [1.25, 120], [1, 90], [1, 180], [0.5, 150]]) {
+  // TabLab stretches the recording on the AudioContext clock (Signalsmith Stretch), so every speed is
+  // held to the same few milliseconds.
+  for (const [speed, songTempo] of [[1, 120], [0.75, 120], [0.5, 120], [1.25, 120], [1, 90], [1, 180], [1, 240], [0.5, 150], [1.5, 160]]) {
     const rate = (speed * songTempo) / 120;
     it(`clicks line up with the song clock at ${speed * 100}% speed and ${songTempo} BPM`, async () => {
       const page = await prepare(speed, songTempo);
-      const start = await page.evaluate(() => window.tablab.engine.ctx.currentTime);
-      await page.keyboard.press('Space');
-      // For the log: how far the recording's own clock is from the song clock, every 250 ms.
-      const gaps = [];
-      for (let i = 0; i < 22; i++) {
-        await page.waitForTimeout(250);
-        gaps.push(await page.evaluate(() => {
-          const e = window.tablab.engine;
-          return e.media && !e.media.paused ? e.media.currentTime - e._latency() - e.timeAt(e.ctx.currentTime) : NaN;
-        }));
-      }
-      // The first quarter second is left out: the browser's time stretcher fades the sound in
-      // there, which can move the very first click's attack by up to 20 ms. That fade is part
-      // of the browser, not of TabLab's timing (the late start test below covers starting).
-      const errs = await errors(page, start + 0.25);
-      await page.keyboard.press('Space');
-      assert.ok(errs.length >= 4, 'clicks heard: ' + errs.length);
-      const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
-      const worst = Math.max(...errs.map(Math.abs));
+      const r = await measure(page, `speed ${speed}, ${songTempo} BPM`);
+      assert.equal(r.exact, true, 'TabLab stretches the recording itself');
+      assert.ok(Math.abs(r.rate - rate) < 1e-9, 'rate ' + r.rate);
+      assert.ok(Math.abs(r.mean) < 0.005, `average error ${ms(r.mean)} ms`);
+      assert.ok(r.worst < 0.01, `worst error ${ms(r.worst)} ms`);
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    });
+  }
+
+  // When TabLab cannot stretch the recording itself, the browser's <audio> element plays it. Its time
+  // stretcher places each click a little differently (up to about 14 ms either way), and on some
+  // machines its sound also runs about 12 ms ahead of the recording's own clock, which a web page
+  // cannot see. So the limits are wider there. They still catch a missing speed correction or drift.
+  // Above 1.5 times as fast, Chromium's stretcher skips most of these short clicks.
+  for (const [speed, songTempo] of [[1, 120], [0.75, 120], [1, 90], [1, 180]]) {
+    const rate = (speed * songTempo) / 120;
+    it(`without TabLab's stretch, clicks line up at ${speed * 100}% speed and ${songTempo} BPM`, async () => {
+      const page = await prepare(speed, songTempo, { exact: false });
+      const r = await measure(page, `<audio>, speed ${speed}, ${songTempo} BPM`);
+      assert.equal(r.exact, false);
       assert.equal(await page.evaluate(() => window.tablab.engine.media.playbackRate), rate);
-      console.log(`  speed ${speed}, ${songTempo} BPM (rate ${rate}): ${errs.length} clicks, mean ${ms(mean)} ms, worst ${ms(worst)} ms, all: ${errs.map(ms).join(' ')}`);
-      const anchors = await page.evaluate((start) => window.tablab.engine.anchors.map((a) => `${(a.R0 - start).toFixed(3)}/${a.A0.toFixed(3)}`), start);
-      console.log(`    clock anchors (ctx time after start / song time): ${anchors.join(' ')}; recording minus song clock: ${gaps.map(ms).join(' ')}`);
-      // At other speeds the browser's time stretcher places each click a little differently
-      // (up to about 14 ms either way), and on some machines its sound also runs about 12 ms
-      // ahead of the recording's own clock, which a web page cannot see. So the limits are
-      // wider there. They still catch a missing speed correction (20 to 40 ms) or drift.
       const stretched = rate !== 1;
-      assert.ok(Math.abs(mean) < (stretched ? 0.015 : 0.008), `average error ${ms(mean)} ms`);
-      assert.ok(worst < (stretched ? 0.03 : 0.015), `worst error ${ms(worst)} ms`);
+      assert.ok(Math.abs(r.mean) < (stretched ? 0.015 : 0.008), `average error ${ms(r.mean)} ms`);
+      assert.ok(r.worst < (stretched ? 0.03 : 0.015), `worst error ${ms(r.worst)} ms`);
       assert.deepEqual(page.errors, []);
       await page.context().close();
     });
@@ -153,7 +177,7 @@ describe('backing track sync accuracy', () => {
     const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
     const worst = Math.max(...errs.map(Math.abs));
     console.log(`  late start: ${errs.length} clicks, mean ${ms(mean)} ms, worst ${ms(worst)} ms`);
-    assert.ok(worst < 0.012, `worst error ${ms(worst)} ms`);
+    assert.ok(worst < 0.01, `worst error ${ms(worst)} ms`);
     await page.context().close();
   });
 
@@ -173,7 +197,7 @@ describe('backing track sync accuracy', () => {
     const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
     const worst = Math.max(...errs.map(Math.abs));
     console.log(`  loop: ${errs.length} clicks, ${loops} clock anchors, mean ${ms(mean)} ms, worst ${ms(worst)} ms, all: ${errs.map(ms).join(' ')}`);
-    assert.ok(worst < 0.02, `worst error ${ms(worst)} ms`);
+    assert.ok(worst < 0.01, `worst error ${ms(worst)} ms`);
     await page.context().close();
   });
 
@@ -189,13 +213,13 @@ describe('backing track sync accuracy', () => {
     });
     await page.waitForTimeout(5000);
     const errs = await errors(page, changedAt + 1.0);
-    const rate = await page.evaluate(() => window.tablab.engine.media.playbackRate);
+    const rate = await page.evaluate(() => window.tablab.engine.rate);
     await page.keyboard.press('Space');
     assert.equal(rate, 0.7);
     assert.ok(errs.length >= 3, 'clicks heard after the change: ' + errs.length);
     const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
     console.log(`  120 to 84 BPM: ${errs.length} clicks, mean ${ms(mean)} ms`);
-    assert.ok(Math.abs(mean) < 0.015, `average error ${ms(mean)} ms`);
+    assert.ok(Math.abs(mean) < 0.005, `average error ${ms(mean)} ms`);
     await page.context().close();
   });
 
@@ -213,7 +237,7 @@ describe('backing track sync accuracy', () => {
     assert.ok(errs.length >= 3, 'clicks heard after the change: ' + errs.length);
     const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
     console.log(`  1 to 0.6: ${errs.length} clicks, mean ${ms(mean)} ms`);
-    assert.ok(Math.abs(mean) < 0.015, `average error ${ms(mean)} ms`); // the stretched speed limit, as above
+    assert.ok(Math.abs(mean) < 0.005, `average error ${ms(mean)} ms`);
     await page.context().close();
   });
 });

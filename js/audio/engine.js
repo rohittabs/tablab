@@ -1,5 +1,7 @@
 // Playback engine: Web Audio graph, string voices, metronome, count-in, practice speed,
-// and the backing track (an <audio> element routed through Web Audio).
+// and the backing track. The backing track is stretched by Signalsmith Stretch (vendor/signalsmith, an
+// AudioWorklet) on the AudioContext clock, so it is exactly where the song clock says at any speed and in
+// every browser. When that cannot run, an <audio> element routed through Web Audio plays it instead.
 //
 // Timing model
 //   "time" is seconds on the song timeline. Without a backing track, time 0 is the start of
@@ -15,6 +17,9 @@ import { bendTimes } from '../core/bends.js';
 import { buildEvents, measureAtTick, soundingPitch } from '../core/timing.js';
 
 const LOOKAHEAD = 0.14; // seconds scheduled ahead
+// Recordings up to this long are stretched by TabLab itself (see _loadStretch). Longer ones would need
+// too much memory, so the browser's own <audio> element plays them.
+const MAX_EXACT_SECONDS = 20 * 60;
 const INTERVAL_MS = 25;
 const STRUM_STEP = 0.014; // seconds between strings in a strum
 
@@ -85,6 +90,10 @@ export class AudioEngine extends EventTarget {
     this.active = new Set();
     this.media = null;
     this.mediaNode = null;
+    this.stretch = null; // the Signalsmith Stretch node, made once for the AudioContext
+    this.stretchGain = null;
+    this.exact = false; // true while the loaded recording is in the stretch node
+    this.useStretch = true; // false makes the <audio> element play the recording (for tests)
     this.track = null; // { name, duration, peaks, mono22k }
     this.mediaLatency = 0; // media.currentTime minus the position heard at the same moment (extra, by hand)
     this.driftSamples = [];
@@ -155,7 +164,7 @@ export class AudioEngine extends EventTarget {
     this.synthBus.gain.setTargetAtTime(this.synthOn ? this.volumes.synth : 0, t, 0.02);
     this.clickBus.gain.setTargetAtTime(this.volumes.click, t, 0.02);
     const tv = this.track && this.trackOn ? this.volumes.track : 0;
-    if (this.mediaNode) this.trackBus.gain.setTargetAtTime(tv, t, 0.02);
+    if (this.mediaNode || this.exact) this.trackBus.gain.setTargetAtTime(tv, t, 0.02);
     else if (this.media) this.media.volume = Math.min(1, tv);
   }
 
@@ -369,6 +378,24 @@ export class AudioEngine extends EventTarget {
     // that was scheduled before an edit still matches what is heard.
     this.anchors.push({ R0, A0, rate, fromR, map: this.map });
     if (this.anchors.length > 32) this.anchors.splice(0, this.anchors.length - 32);
+    this._followAnchors();
+  }
+
+  /**
+   * Tell the stretch node what the song clock does from now on: each anchor becomes a part of its
+   * schedule, from the same AudioContext time, at the same place in the recording and the same rate.
+   * So the recording and the tab are timed by one clock.
+   */
+  _followAnchors() {
+    if (!this.exact || this.state === 'stopped' || !this.anchors.length || !this.song || !this.song.backingTrack || this.trackOn === null) return;
+    const now = this.ctx.currentTime;
+    const parts = [];
+    const current = this._anchorAt(now);
+    if (current.fromR <= now) parts.push({ at: now, a: current });
+    else this.stretch.schedule({ active: false, outputTime: now });
+    for (const a of this.anchors) if (a.fromR > now) parts.push({ at: a.fromR, a });
+    // Each part replaces whatever was planned from its time on, so they go in time order.
+    for (const { at, a } of parts) this.stretch.schedule({ active: true, outputTime: at, input: a.A0 + (at - a.R0) * a.rate, rate: a.rate });
   }
 
   /** AudioContext time of the sound reaching the speakers right now. */
@@ -440,7 +467,7 @@ export class AudioEngine extends EventTarget {
     const firstTime = this.countIn.length ? this.countIn[0].time : this.startTime;
     this.driftSamples = [];
 
-    const useMedia = this.media && this.track && this.trackOn !== null && song.backingTrack;
+    const useMedia = !this.exact && this.media && this.track && this.trackOn !== null && song.backingTrack;
     if (useMedia && firstTime >= 0 && firstTime < this.track.duration - 0.05) {
       const ok = await this._startMediaAt(firstTime, token);
       if (token !== this._token) return;
@@ -451,11 +478,19 @@ export class AudioEngine extends EventTarget {
     }
     if (token !== this._token) return;
     let startMediaLater = false;
+    this.state = 'playing';
     if (!this.anchors.length) {
-      this._pushAnchor(ctx.currentTime + 0.06, firstTime, this.rate);
+      // The stretch node is given a little longer, so it can fill its window before the first sound.
+      this._pushAnchor(ctx.currentTime + (this.exact ? 0.1 : 0.06), firstTime, this.rate);
       startMediaLater = useMedia && firstTime < 0;
     }
-    this.state = 'playing';
+    if (this.exact) {
+      // Silent until the start, so nothing is heard of where the recording was stopped last time.
+      const gain = this.stretchGain.gain;
+      gain.cancelScheduledValues(ctx.currentTime);
+      gain.setValueAtTime(0, ctx.currentTime);
+      gain.setValueAtTime(1, this.anchors[0].fromR - 0.003);
+    }
     this._startTimers();
     if (startMediaLater) this._scheduleMediaStart(token);
     this._tick();
@@ -658,7 +693,7 @@ export class AudioEngine extends EventTarget {
     this.scheduledTime = this.loopStartTime - 1e-6;
     this.scheduledR = Rwrap;
     this.driftSamples = [];
-    if (this.media && this.track && this.song.backingTrack) {
+    if (!this.exact && this.media && this.track && this.song.backingTrack) {
       const token = this._token;
       const wait = Math.max(0, (Rwrap - this.ctx.currentTime) * 1000);
       clearTimeout(this._mediaStartTimer);
@@ -677,7 +712,7 @@ export class AudioEngine extends EventTarget {
   /** Keep the transport locked to the backing track when it is playing. */
   _checkDrift() {
     const media = this.media;
-    if (this.state !== 'playing' || !media || media.paused || media.seeking || !this.song || !this.song.backingTrack) return;
+    if (this.exact || this.state !== 'playing' || !media || media.paused || media.seeking || !this.song || !this.song.backingTrack) return;
     const R = this.ctx.currentTime;
     const a = this._anchor();
     if (R < a.fromR + 0.15) return; // just re-anchored or wrapped
@@ -711,7 +746,7 @@ export class AudioEngine extends EventTarget {
     const R = this.ctx.currentTime + LOOKAHEAD;
     let t = this.timeAt(R);
     // With the recording playing, follow the small shift in what is heard at the new speed.
-    if (this.media && !this.media.paused && this.song && this.song.backingTrack) t -= this._latency() - before;
+    if (!this.exact && this.media && !this.media.paused && this.song && this.song.backingTrack) t -= this._latency() - before;
     this._pushAnchor(R, t, rate, R);
     this.driftSamples = [];
   }
@@ -730,6 +765,12 @@ export class AudioEngine extends EventTarget {
     this._stopTimers();
     this._silenceAll();
     if (this.media && !this.media.paused) this.media.pause();
+    if (this.exact) {
+      // A short fade, then the node rests.
+      const now = this.ctx.currentTime;
+      this.stretchGain.gain.setTargetAtTime(0, now, 0.012);
+      this.stretch.schedule({ active: false, outputTime: now + 0.08 });
+    }
     if (wasPlaying && !silent) this.dispatchEvent(new CustomEvent('stop', { detail: pos }));
     return pos;
   }
@@ -823,7 +864,13 @@ export class AudioEngine extends EventTarget {
         for (let k = 0; k < factor; k++) s += mono[i * factor + k];
         mono22k[i] = s / factor;
       }
-      this.track = { name, duration: Number.isFinite(duration) ? duration : audio.duration, peaks, mono: mono22k, monoRate: audio.sampleRate / factor };
+      const track = { name, duration: Number.isFinite(duration) ? duration : audio.duration, peaks, mono: mono22k, monoRate: audio.sampleRate / factor };
+      try {
+        this.exact = await this._loadStretch(audio);
+      } catch (e) {
+        this.exact = false; // the <audio> element plays it
+      }
+      this.track = track;
     } catch (e) {
       this.track = { name, duration, peaks: null, mono: null, monoRate: 0 };
     }
@@ -833,6 +880,8 @@ export class AudioEngine extends EventTarget {
 
   unloadTrack() {
     if (this.state !== 'stopped') this.stop();
+    if (this.exact) this.stretch.dropBuffers();
+    this.exact = false;
     if (this.mediaNode) {
       try {
         this.mediaNode.disconnect();
@@ -850,6 +899,44 @@ export class AudioEngine extends EventTarget {
     this.mediaNode = null;
     this.mediaUrl = null;
     this.track = null;
+  }
+
+  /**
+   * Put a decoded recording into the Signalsmith Stretch node. Returns true when it is there.
+   * The node keeps its own copy, so `audio` can be let go.
+   */
+  async _loadStretch(audio) {
+    if (!this.useStretch || !this.ctx.audioWorklet || typeof WebAssembly !== 'object' || audio.duration > MAX_EXACT_SECONDS) return false;
+    if (!this.stretch) {
+      const { default: SignalsmithStretch } = await import('../../vendor/signalsmith/SignalsmithStretch.mjs');
+      const node = await SignalsmithStretch(this.ctx);
+      this.stretchGain = this.ctx.createGain();
+      node.connect(this.stretchGain);
+      this.stretchGain.connect(this.trackBus);
+      node.setUpdateInterval(0.05);
+      this.stretchLatency = await node.latency();
+      this.stretch = node;
+    }
+    await this.stretch.dropBuffers();
+    const channels = [];
+    for (let c = 0; c < Math.min(2, audio.numberOfChannels); c++) channels.push(audio.getChannelData(c).slice());
+    await this.stretch.addBuffers(channels, channels.map((ch) => ch.buffer));
+    return true;
+  }
+
+  /**
+   * What the recording is doing right now, for checks: { playing, heard, rate, exact }. `heard` is the
+   * place in the recording that is heard now, as the audio thread reports it: the stretch node's place
+   * less its latency, or media.currentTime for the <audio> element. It is updated every 50 ms or so.
+   */
+  trackPosition() {
+    if (this.exact) {
+      const playing = this.state === 'playing' && !!this.song && !!this.song.backingTrack;
+      return { playing, heard: this.stretch.inputTime - this.stretchLatency * this.rate, rate: this.rate, exact: true };
+    }
+    const media = this.media;
+    if (!media) return { playing: false, heard: 0, rate: this.rate, exact: false };
+    return { playing: !media.paused, heard: media.currentTime - this._latency(), rate: media.playbackRate, exact: false };
   }
 
   /** Suggest tempo and bar 1 position for the loaded track. */

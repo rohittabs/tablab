@@ -88,7 +88,9 @@ On a Mac, use `Cmd` instead of `Ctrl` (the app shows `Cmd` there). On phones and
 
 The **track tempo** in the backing track panel is the tempo of the recording itself: it lays the bars over the waveform. The **Tempo** in the player bar is the song tempo. Once the track is in sync, change the song tempo and the recording speeds up or slows down to match it, keeping its pitch, with every bar still on its beat. The panel shows how fast the recording plays, and **Play at track tempo** puts it back to its own speed. While the two tempos are the same, changing the track tempo moves the song tempo with it. A recording can be stretched from a quarter of its speed up to four times it.
 
-The practice speed slider slows down the tab and the backing track together, and the recording keeps its pitch. In the browser tests (Chrome), the recording and the tab stay within about 3 ms of each other at normal speed, and within about 15 ms when slowed down or sped up. The audio file stays in your browser and is never uploaded.
+The practice speed slider slows down the tab and the backing track together, and the recording keeps its pitch.
+
+TabLab stretches the recording itself, with Signalsmith Stretch running in the audio thread, on the same clock that times the notes of the tab. So the two cannot drift apart, in any browser, at any tempo or speed, through loops and tempo changes. In the browser tests the clicks of a click track land within 3 ms of the song clock at every speed from half to twice as fast. Recordings longer than 20 minutes, and browsers without AudioWorklet, use the browser's own audio player instead, which is kept in step by checking its position five times a second (within about 15 ms in Chrome). The audio file stays in your browser and is never uploaded.
 
 ## Run it on your own computer
 
@@ -148,7 +150,7 @@ js/ui/                editor commands, tab and notation drawing, saving, wavefor
 js/looks/             the themes: the stage, the pedals, and switching between them
 js/audio/             sound engine, plucked string synthesis, beat detection
 examples/             example songs
-vendor/               alphaTab, which reads Guitar Pro files
+vendor/               alphaTab, which reads Guitar Pro files, and Signalsmith Stretch, which stretches backing tracks
 assets/               logo, app icons, pictures of the themes, and the fonts with their licenses
 tests/                unit tests and browser tests
 tools/                local server, example, image and music symbol generators
@@ -161,5 +163,7 @@ tools/                local server, example, image and music symbol generators
 The music symbols in the notation view (clef, noteheads, rests, flags, sharps, flats and naturals) are outlines from the [Noto Music](https://fonts.google.com/noto/specimen/Noto+Music) font, copyright The Noto Project Authors, used under the [SIL Open Font License 1.1](assets/fonts/NotoMusic-OFL.txt). `tools/make-glyphs.mjs` extracts them into `js/ui/glyphs.js`.
 
 Guitar Pro files are read with [alphaTab](https://alphatab.net) by Daniel Kuschny and contributors, used unchanged under the [Mozilla Public License 2.0](vendor/alphatab/LICENSE). Its source code is at [CoderLine/alphaTab](https://github.com/CoderLine/alphaTab).
+
+Backing tracks are sped up and slowed down with [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) by Geraint Luff / Signalsmith Audio, the JavaScript and WebAssembly release from npm (`signalsmith-stretch` 1.3.2), used unchanged under the [MIT License](vendor/signalsmith/LICENSE).
 
 The fonts of On Stage and Retro are in `assets/fonts`, converted to WOFF2 and cut down to the characters TabLab needs: [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker), copyright 2010 Font Diner, Inc, under the [Apache License 2.0](assets/fonts/PermanentMarker-LICENSE.txt); [Shrikhand](https://fonts.google.com/specimen/Shrikhand), copyright 2015 Jonny Pinhorn, under the [SIL Open Font License 1.1](assets/fonts/Shrikhand-OFL.txt); and [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed), copyright 2017 The Barlow Project Authors, under the [SIL Open Font License 1.1](assets/fonts/BarlowCondensed-OFL.txt).

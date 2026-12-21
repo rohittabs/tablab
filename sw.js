@@ -1,7 +1,7 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v4';
+const CACHE = 'tablab-v5';
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -58,6 +58,7 @@ const CORE = [
   'js/audio/analysis.js',
   'js/tour.js',
   'vendor/alphatab/alphaTab.min.js',
+  'vendor/signalsmith/SignalsmithStretch.mjs',
   'assets/fonts/BarlowCondensed-Bold.woff2',
   'assets/fonts/BarlowCondensed-SemiBold.woff2',
   'assets/fonts/PermanentMarker-Regular.woff2',

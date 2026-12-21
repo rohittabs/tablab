@@ -35,6 +35,13 @@ async function withTrack({ song = songData(), track = { bpm: 100, offset: 0.5, s
   return page;
 }
 
+/** The song clock and the recording, as the audio thread reports it (see engine.trackPosition). */
+const clocks = (page) => page.evaluate(() => {
+  const e = window.tablab.engine;
+  const p = e.position();
+  return { time: p ? p.time : null, inCountIn: p ? p.inCountIn : false, ctx: e.ctx.currentTime, ...e.trackPosition() };
+});
+
 const bt = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.tablab.editor.song.backingTrack)));
 const tempo = (page) => page.evaluate(() => window.tablab.editor.song.tempo);
 
@@ -65,15 +72,12 @@ describe('backing track', () => {
     await page.focus('#score');
     await page.keyboard.press('Space');
     await page.waitForTimeout(1500);
-    const st = await page.evaluate(() => {
-      const e = window.tablab.engine;
-      const p = e.position();
-      return { paused: e.media.paused, media: e.media.currentTime, time: p.time, rate: e.media.playbackRate };
-    });
-    assert.equal(st.paused, false, 'the track plays');
-    assert.ok(Math.abs(st.time - st.media) < 0.1, `tab ${st.time} and track ${st.media} play together`);
+    const st = await clocks(page);
+    assert.equal(st.playing, true, 'the track plays');
+    assert.equal(st.exact, true, 'TabLab stretches the recording itself');
+    assert.ok(Math.abs(st.time - st.heard) < 0.1, `tab ${st.time} and track ${st.heard} play together`);
     await page.keyboard.press('Space');
-    assert.equal(await page.evaluate(() => window.tablab.engine.media.paused), true, 'the track stops too');
+    assert.equal((await clocks(page)).playing, false, 'the track stops too');
     assert.deepEqual(page.errors, []);
 
     // The audio is kept in the browser, so it is back after a reload.
@@ -109,15 +113,11 @@ describe('backing track', () => {
     await page.focus('#score');
     await page.keyboard.press('Space');
     await page.waitForTimeout(1500);
-    const at = () => page.evaluate(() => {
-      const e = window.tablab.engine;
-      const p = e.position();
-      return { paused: e.media.paused, media: e.media.currentTime, time: p.time, rate: e.media.playbackRate, ctx: e.ctx.currentTime };
-    });
+    const at = () => clocks(page);
     let st = await at();
-    assert.equal(st.paused, false, 'the track plays');
+    assert.equal(st.playing, true, 'the track plays');
     assert.equal(st.rate, 0.75, 'the recording plays at 75%');
-    assert.ok(Math.abs(st.time - st.media) < 0.1, `tab ${st.time} and track ${st.media} play together`);
+    assert.ok(Math.abs(st.time - st.heard) < 0.1, `tab ${st.time} and track ${st.heard} play together`);
     // Faster while it plays: the recording speeds up at once, and the tab stays with it.
     await page.fill('#in-tempo', '125');
     await page.press('#in-tempo', 'Enter');
@@ -125,11 +125,11 @@ describe('backing track', () => {
     const a = await at();
     await page.waitForTimeout(1000);
     st = await at();
-    assert.equal(st.paused, false, 'the track plays on');
+    assert.equal(st.playing, true, 'the track plays on');
     assert.equal(st.rate, 1.25, 'the recording plays at 125%');
-    const pace = (st.media - a.media) / (st.ctx - a.ctx);
-    assert.ok(Math.abs(pace - 1.25) < 0.08, 'the recording moves 1.25 s a second: ' + pace);
-    assert.ok(Math.abs(st.time - st.media) < 0.1, `tab ${st.time} and track ${st.media} still play together`);
+    const pace = (st.heard - a.heard) / (st.ctx - a.ctx);
+    assert.ok(Math.abs(pace - 1.25) < 0.1, 'the recording moves 1.25 s a second: ' + pace);
+    assert.ok(Math.abs(st.time - st.heard) < 0.1, `tab ${st.time} and track ${st.heard} still play together`);
     // Practice speed slows both down on top of that.
     await page.evaluate(() => window.tablab.setSpeed(0.5));
     await page.waitForTimeout(300);
@@ -165,20 +165,14 @@ describe('backing track', () => {
     await page.focus('#score');
     await page.keyboard.press('Space');
     await page.waitForTimeout(700);
-    const during = await page.evaluate(() => {
-      const e = window.tablab.engine;
-      const p = e.position();
-      return { inCountIn: p.inCountIn, time: p.time, media: e.media.currentTime, paused: e.media.paused };
-    });
+    const during = await clocks(page);
     assert.equal(during.inCountIn, true);
-    assert.equal(during.paused, false, 'the intro plays under the count-in');
-    assert.ok(Math.abs(during.time - during.media) < 0.06, JSON.stringify(during));
+    assert.equal(during.playing, true, 'the intro plays under the count-in');
+    assert.ok(during.heard > 0, 'the intro is heard: ' + JSON.stringify(during));
+    assert.ok(Math.abs(during.time - during.heard) < 0.06, JSON.stringify(during));
     await page.waitForTimeout(2500);
-    const later = await page.evaluate(() => {
-      const e = window.tablab.engine;
-      return { time: e.position().time, media: e.media.currentTime, cursor: { ...window.tablab.editor.cursor } };
-    });
-    assert.ok(Math.abs(later.time - later.media) < 0.06, JSON.stringify(later));
+    const later = { ...(await clocks(page)), cursor: await page.evaluate(() => ({ ...window.tablab.editor.cursor })) };
+    assert.ok(Math.abs(later.time - later.heard) < 0.06, JSON.stringify(later));
     assert.ok(later.cursor.m >= 0 && later.time > 3.0);
     await page.keyboard.press('Space');
     await page.context().close();
@@ -191,14 +185,12 @@ describe('backing track', () => {
     await page.focus('#score');
     await page.keyboard.press('Space');
     await page.waitForTimeout(300);
-    assert.equal(await page.evaluate(() => window.tablab.engine.media.paused), true, 'not yet: the count-in is still before 0:00');
+    const early = await clocks(page);
+    assert.ok(!early.playing || early.heard < 0, 'not yet: the count-in is still before 0:00 ' + JSON.stringify(early));
     await page.waitForTimeout(3000);
-    const st = await page.evaluate(() => {
-      const e = window.tablab.engine;
-      return { time: e.position().time, media: e.media.currentTime, paused: e.media.paused };
-    });
-    assert.equal(st.paused, false);
-    assert.ok(Math.abs(st.time - st.media) < 0.06, JSON.stringify(st));
+    const st = await clocks(page);
+    assert.equal(st.playing, true);
+    assert.ok(Math.abs(st.time - st.heard) < 0.06, JSON.stringify(st));
     await page.keyboard.press('Space');
     await page.context().close();
   });

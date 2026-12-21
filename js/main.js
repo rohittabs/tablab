@@ -1542,7 +1542,7 @@ function initSyncPanel() {
   });
   $('#btn-set-start').addEventListener('click', () => {
     const pos = engine.isPlaying() ? engine.position() : null;
-    if (!pos || !engine.track || !editor.song.backingTrack || !engine.media || engine.media.paused) {
+    if (!pos || !engine.track || !editor.song.backingTrack || !engine.trackPosition().playing || pos.time < 0) {
       toast('Play first, then press this right on the first beat of bar 1.', 4000);
       return;
     }
