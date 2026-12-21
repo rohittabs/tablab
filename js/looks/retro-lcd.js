@@ -1,7 +1,7 @@
 // Retro: the screen. Two lines of tab take turns, so the next line is always there before it is needed,
 // and a guitar pick hops from note to note. The song runs along the bottom, one block for every bar.
 
-import { clamp, lastAt, rise, swing } from './score.js';
+import { clamp, lastAt, legatoLetter, rise, slideFret, swing } from './score.js';
 import { Dots, numberWidth } from './retro-dots.js';
 import { drawPick } from './retro-pick.js';
 
@@ -196,7 +196,7 @@ export class Screen extends Dots {
     for (const q of score.groups.filter(inLine)) {
       const x = Math.round(this.at(u, q.t));
       const on = live && q.t >= o.from - EPS && q.t <= t + EPS && t < q.t + q.d;
-      for (const n of q.notes) this._number(n, x, y0 + n.s * sp, a, on, u.tight);
+      for (const n of q.notes) this._number(n, x, y0 + n.s * sp, a, on, u.tight, on && n.to ? slideFret(n, clamp((t - q.t) / q.d, 0, 1)) : null);
       if (q.strum) this._strum(q.strum, x, y0 + deep + 7, a);
     }
     for (const l of score.labels.filter(inLine)) {
@@ -207,10 +207,13 @@ export class Screen extends Dots {
     }
   }
 
-  /** How long a note rings, and which way it goes: up for a bend or a slide, in waves for vibrato. */
+  /**
+   * How long a note rings, and what it does: up for a bend, in waves for vibrato, a slash for a slide
+   * and a bow with H or P for a hammer-on or pull-off, as in written tab.
+   */
   _ring(u, n, y, a, live, right, o) {
     if (n.dead || n.muted || n.t + n.d <= u.t0 + EPS) return;
-    const moves = n.bend || n.to || n.vibrato;
+    const moves = n.bend || n.vibrato;
     const start = n.t < u.t0 - EPS ? this.x0 : Math.round(this.at(u, n.t));
     const stop = Math.min(right - 1, Math.round(this.at(u, n.t + n.d)) - (n.hammer || n.to ? 0 : 9));
     if (stop - start < 8 && !moves) return;
@@ -225,13 +228,28 @@ export class Screen extends Dots {
       this.px(x, y - (moves ? up(x) + 1 : 0) + wave, 1, moves ? 2 : 1, a);
     }
     if (n.bend) for (let k = 0; k < 4; k++) this.px(stop + 1 - k, Math.round(y - up(stop)) - k - 1, 1, 2 * k + 2, a);
-    if (n.hammer) { // a bow to the note it leads to
-      const w = Math.round(this.at(u, n.t + n.d)) - start;
-      for (let i = 3; i < w - 2; i++) this.px(start + i, y - 5 - Math.round(Math.sin((Math.PI * (i - 2)) / (w - 4)) * 2), 1, 1, a);
+    const next = Math.round(this.at(u, n.t + n.d)); // where the note it leads to is written
+    if (n.hammer) { // a bow to the note it leads to, with H or P on top
+      const w = next - start;
+      for (let i = 2; i < w - 1; i++) this.px(start + i, y - 6 - Math.round(Math.sin((Math.PI * (i - 1)) / (w - 2)) * 4), 1, 1, a);
+      const cx = Math.round(start + w / 2);
+      if (cx < right) {
+        this.off(cx - 4, y - 18, 9, 9);
+        this.text(legatoLetter(n), cx - 2, y - 17, a);
+      }
+    }
+    if (n.to) { // a slash across the string, rising for a slide up, falling for a slide down
+      const own = numberWidth(n.dead ? 'x' : String(n.f)) / 2;
+      const cx = Math.round(n.toFret === null ? Math.min(stop - 3, start + own + 6) : (start + own + next - 4) / 2);
+      if (cx < right - 2) {
+        this.off(cx - 3, y - 5, 7, 11);
+        for (let k = -4; k <= 4; k++) this.px(cx + Math.round(k * 0.5), y - n.to * k, 2, 1, a);
+      }
     }
   }
 
-  _number(n, x, y, a, on, tight) {
+  /** A fret number. `fret` is the fret a sliding note has reached, while it slides. */
+  _number(n, x, y, a, on, tight, fret = null) {
     const { text, wide, small } = n.face;
     if ((small || tight) && !on) {
       const w = small ? wide : text.length * 6 - 1;
@@ -239,7 +257,7 @@ export class Screen extends Dots {
       this.text(text, x - w / 2 + 0.01, y - 3, a * (n.ghost ? 0.75 : 0.95));
       return;
     }
-    const plain = n.dead ? 'x' : String(n.f);
+    const plain = n.dead ? 'x' : String(fret ?? n.f);
     const w = numberWidth(plain);
     const left = Math.round(x - w / 2);
     this.off(left - 1, y - 5, w + 2, 11);

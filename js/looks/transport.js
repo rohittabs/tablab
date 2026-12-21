@@ -19,7 +19,7 @@ export class Transport {
   /**
    * { playing, live, t, from, rate, loop, count }
    * live: music is sounding (not counting in). from: notes before this time have not been played.
-   * rate: quarter notes per second at this place. loop: [start, end] or null.
+   * rate: quarter notes per second at this place, as heard. loop: [start, end] or null.
    * count: { n, k, of } while counting in, where k runs 0 to 1 through click n of `of`.
    */
   read() {
@@ -42,7 +42,7 @@ export class Transport {
       live: !!pos && !pos.inCountIn,
       t: tick / TPQ,
       from: this.laps && range ? Math.min(this.from, range.startTick / TPQ) : this.from,
-      rate: prefs.speed / (map.slopeAt(tick) * TPQ),
+      rate: map.playRate(prefs.speed) / (map.slopeAt(tick) * TPQ),
       loop: range ? [range.startTick / TPQ, range.endTick / TPQ] : null,
       count,
     };

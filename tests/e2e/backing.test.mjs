@@ -56,10 +56,11 @@ describe('backing track', () => {
     const page = await withTrack();
     assert.match(await page.textContent('#track-name'), /clicks\.wav \(0:12\)/);
     assert.equal(await page.isDisabled('#btn-detect'), false);
-    assert.deepEqual(await bt(page), { fileName: 'clicks.wav', offset: 0, volume: 0.9, syncPoints: [] });
+    assert.deepEqual(await bt(page), { fileName: 'clicks.wav', offset: 0, tempo: 80, volume: 0.9, syncPoints: [] });
     await page.click('#btn-detect');
     await page.waitForFunction(() => window.tablab.editor.song.tempo !== 80, null, { timeout: 10000 });
     assert.ok(Math.abs((await tempo(page)) - 100) < 0.5, 'tempo ' + (await tempo(page)));
+    assert.equal((await bt(page)).tempo, await tempo(page), 'a new track starts at its own speed');
     assert.ok(Math.abs((await bt(page)).offset - 0.5) < 0.02, 'offset ' + (await bt(page)).offset);
     await page.focus('#score');
     await page.keyboard.press('Space');
@@ -83,6 +84,76 @@ describe('backing track', () => {
     assert.match(await page.textContent('#track-name'), /clicks\.wav/);
     assert.ok(Math.abs((await bt(page)).offset - 0.5) < 0.02);
     assert.equal(await page.isVisible('#sync-panel'), true, 'the panel stays open');
+    await page.context().close();
+  });
+
+  it('speeds up or slows down the recording to follow the song tempo', async () => {
+    const page = await withTrack({ song: songData({ tempo: 100 }), track: { bpm: 100, offset: 0.5, seconds: 14 } });
+    await page.fill('#in-offset', '0.5');
+    await page.press('#in-offset', 'Enter');
+    assert.equal(await page.isHidden('#track-follow'), true, 'nothing to say while the song is at the track tempo');
+    const where = () => page.evaluate(() => {
+      const t = window.tablab;
+      return t.timeline.measures.map((mt) => t.map.tickToTime(mt.start));
+    });
+    const bars = await where();
+    // A slower song tempo, typed in the player bar.
+    await page.fill('#in-tempo', '75');
+    await page.press('#in-tempo', 'Enter');
+    assert.equal(await tempo(page), 75);
+    assert.equal((await bt(page)).tempo, 100, 'the track tempo stays');
+    assert.deepEqual(await where(), bars, 'every bar stays on its place in the recording');
+    assert.equal(await page.isVisible('#track-follow'), true);
+    assert.match(await page.textContent('#track-follow'), /plays at 75% to follow the song tempo of 75 BPM/);
+    assert.equal(await page.inputValue('#in-sync-tempo'), '100');
+    await page.focus('#score');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(1500);
+    const at = () => page.evaluate(() => {
+      const e = window.tablab.engine;
+      const p = e.position();
+      return { paused: e.media.paused, media: e.media.currentTime, time: p.time, rate: e.media.playbackRate, ctx: e.ctx.currentTime };
+    });
+    let st = await at();
+    assert.equal(st.paused, false, 'the track plays');
+    assert.equal(st.rate, 0.75, 'the recording plays at 75%');
+    assert.ok(Math.abs(st.time - st.media) < 0.1, `tab ${st.time} and track ${st.media} play together`);
+    // Faster while it plays: the recording speeds up at once, and the tab stays with it.
+    await page.fill('#in-tempo', '125');
+    await page.press('#in-tempo', 'Enter');
+    await page.waitForTimeout(300);
+    const a = await at();
+    await page.waitForTimeout(1000);
+    st = await at();
+    assert.equal(st.paused, false, 'the track plays on');
+    assert.equal(st.rate, 1.25, 'the recording plays at 125%');
+    const pace = (st.media - a.media) / (st.ctx - a.ctx);
+    assert.ok(Math.abs(pace - 1.25) < 0.08, 'the recording moves 1.25 s a second: ' + pace);
+    assert.ok(Math.abs(st.time - st.media) < 0.1, `tab ${st.time} and track ${st.media} still play together`);
+    // Practice speed slows both down on top of that.
+    await page.evaluate(() => window.tablab.setSpeed(0.5));
+    await page.waitForTimeout(300);
+    assert.equal((await at()).rate, 0.625);
+    await page.keyboard.press('Space');
+    // One press brings the recording back to its own speed.
+    await page.click('#btn-match-track');
+    assert.equal(await tempo(page), 100);
+    assert.equal(await page.isHidden('#track-follow'), true);
+    // Undo brings back the song tempo, and the recording follows it again.
+    await page.focus('#score');
+    await page.keyboard.press('Control+z');
+    assert.equal(await tempo(page), 125);
+    // The track tempo moves the bars, and leaves the song tempo that was set.
+    await page.click('#btn-half');
+    assert.equal((await bt(page)).tempo, 50);
+    assert.equal(await tempo(page), 125);
+    // Saved with the song.
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.evaluate(() => window.tablab.ready);
+    assert.equal((await bt(page)).tempo, 50);
+    assert.equal(await tempo(page), 125);
+    assert.deepEqual(page.errors, []);
     await page.context().close();
   });
 

@@ -145,6 +145,8 @@ button { cursor: pointer; }
 .wave.dragging { cursor: grabbing; }
 .wave-tools { position: absolute; right: 6px; top: 6px; display: flex; gap: 2px; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
 .pins { color: var(--muted); }
+.track-follow { color: var(--ink); font-weight: 600; }
+.track-follow[hidden] { display: none; }
 .hint { margin: 0; color: var(--muted); font-size: 12.5px; }
 
 /* ------------------------------------------------------------------ player */

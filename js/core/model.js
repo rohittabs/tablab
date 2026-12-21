@@ -12,6 +12,10 @@
 // Note
 //   { string: 0 (highest) .. n-1, fret: 0..36, hammer?, slide?, bend?: semitones (0.5 is a quarter
 //     bend), prebend?, release?, tie? (rings on from the beat before), vibrato?, dead?, ghost?, harmonic? }
+// BackingTrack
+//   { fileName, offset: seconds in the recording where bar 1 starts, tempo: the recording's own tempo,
+//     volume, syncPoints: [{ measure, time }] }. The recording is sped up or slowed down by
+//     song.tempo / tempo, so it always follows the song tempo.
 
 import { applyBend, isBend } from './bends.js';
 import { DURATIONS, INSTRUMENTS, LAST_FRET, MAX_TEMPO, MIN_TEMPO, TS_DENOMINATORS, WHOLE } from './constants.js';
@@ -202,11 +206,13 @@ function normalizeMeasure(raw, stringCount) {
   return m;
 }
 
-function normalizeBacking(raw, measureCount) {
+function normalizeBacking(raw, measureCount, songTempo) {
   if (!raw || typeof raw !== 'object') return null;
   const bt = {
     fileName: str(raw.fileName, 200, 'backing track'),
     offset: num(raw.offset, -600, 36000, 0),
+    // The tempo of the recording itself. Songs saved before it was kept played the recording at the song tempo.
+    tempo: Math.round(num(raw.tempo ?? songTempo, MIN_TEMPO, MAX_TEMPO, songTempo) * 100) / 100,
     volume: num(raw.volume, 0, 1.5, 0.9),
     syncPoints: [],
   };
@@ -261,6 +267,6 @@ export function normalizeSong(raw) {
     song.timeSignature = song.measures[0].timeSignature;
     delete song.measures[0].timeSignature;
   }
-  song.backingTrack = normalizeBacking(raw.backingTrack, song.measures.length);
+  song.backingTrack = normalizeBacking(raw.backingTrack, song.measures.length, song.tempo);
   return song;
 }

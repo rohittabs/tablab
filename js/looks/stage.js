@@ -173,7 +173,8 @@ export class Stage {
     for (const n of q.notes) {
       const i = this._lamp(n.s);
       for (const k of i) this.hits[k] = Math.max(this.hits[k], n.muted ? 0.5 : n.dead ? 0.4 : 1);
-      if (!calm.matches) this.sparks.add(strings.x, strings.y(n.s), strings.r, n.muted ? 3 : n.dead ? 2 : 7, chord ? 1 : 0.6);
+      // No pick strikes a note reached by a hammer-on, pull-off or slide, so it makes no sparks.
+      if (!calm.matches && !n.soft) this.sparks.add(strings.x, strings.y(n.s), strings.r, n.muted ? 3 : n.dead ? 2 : 7, chord ? 1 : 0.6);
     }
     if (calm.matches) return;
     this.shake = Math.max(this.shake, (chord ? 1 : 0.6) * this.feel * 3.4);

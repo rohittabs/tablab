@@ -78,7 +78,8 @@ export class AudioEngine extends EventTarget {
     this.trackOn = true;
     this.metronome = false;
     this.state = 'stopped'; // stopped | starting | playing
-    this.rate = 1;
+    this.speed = 1; // practice speed
+    this.rate = 1; // song time per second: the practice speed times how much the song tempo stretches the recording
     this.anchors = [];
     this.voices = new Map(); // string -> { src, gain, end }
     this.active = new Set();
@@ -406,7 +407,8 @@ export class AudioEngine extends EventTarget {
     this.song = song;
     this.timeline = timeline;
     this.map = map;
-    this.rate = opts.speed || this.rate;
+    this.speed = opts.speed || this.speed;
+    this.rate = map.playRate(this.speed);
     this.loop = opts.loop && opts.loop.endTick > opts.loop.startTick ? { ...opts.loop } : null;
     let startTick = opts.startTick || 0;
     if (this.loop && (startTick < this.loop.startTick || startTick >= this.loop.endTick)) startTick = this.loop.startTick;
@@ -515,6 +517,9 @@ export class AudioEngine extends EventTarget {
       this._pushAnchor(this.scheduledR, doneNew, this._anchor().rate, this.scheduledR);
       this.scheduledTime = doneNew;
     }
+    // A new song tempo stretches the recording: it plays faster or slower from here on.
+    const rate = map.playRate(this.speed);
+    if (Math.abs(rate - this.rate) > 1e-9) this._setRate(rate);
     return 'ok';
   }
 
@@ -692,7 +697,13 @@ export class AudioEngine extends EventTarget {
     }
   }
 
-  setSpeed(rate) {
+  /** Change the practice speed. */
+  setSpeed(speed) {
+    this.speed = speed;
+    this._setRate(this.map ? this.map.playRate(speed) : speed);
+  }
+
+  _setRate(rate) {
     const before = this._latency();
     this.rate = rate;
     if (this.media) this.media.playbackRate = rate;

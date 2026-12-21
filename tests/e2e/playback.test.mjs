@@ -54,6 +54,7 @@ function assertSteps(list, step, tol = 0.002, label = 'gap') {
 describe('playback', () => {
   it('plays from the cursor at the song tempo, follows along and stops', async () => {
     const page = await openWith(quarters({ tempo: 120 }));
+    assert.equal(await page.locator('.tl-cursor-note').isVisible(), true, 'the box for typing a fret is there');
     await page.keyboard.press('Space');
     await page.waitForTimeout(1300);
     assert.equal(await page.evaluate(() => window.tablab.engine.state), 'playing');
@@ -65,9 +66,12 @@ describe('playback', () => {
     const c = await page.evaluate(() => ({ ...window.tablab.editor.cursor }));
     assert.ok(c.b >= 1, 'the cursor follows the music');
     assert.equal(await page.locator('.tl-playhead').count(), 1);
+    assert.equal(await page.locator('.tl-cursor-note').isVisible(), false, 'no box for typing a fret while it plays');
+    assert.equal(await page.locator('.tl-cursor-beat').isVisible(), true, 'the column still shows the beat');
     await page.keyboard.press('Space');
     assert.equal(await page.evaluate(() => window.tablab.engine.state), 'stopped');
     assert.equal(await page.locator('.tl-playhead').count(), 0);
+    assert.equal(await page.locator('.tl-cursor-note').isVisible(), true, 'the box is back when it stops');
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });

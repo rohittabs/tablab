@@ -29,7 +29,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Playback.** Hear the tab with a plucked string sound, with a moving playhead that follows the music.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
 - **Loops.** Loop the current bar or any selection to practice a tricky part.
-- **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them.
+- **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them. Change the song tempo and the recording follows it, faster or slower, without changing its pitch.
 - **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
 - **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
 - **Export.** Download a plain text tab, copy it, print it or save it as a PDF, or save the song as a `.tablab` file to share with your teacher or friends.
@@ -81,10 +81,12 @@ On a Mac, use `Cmd` instead of `Ctrl` (the app shows `Cmd` there). On phones and
 ### Playing along with a backing track
 
 1. Click **Backing track** in the player bar, then **Load audio file** (or drop an audio file onto the page).
-2. Press **Auto sync**. TabLab listens for the beat and sets the tempo and the start of bar 1.
+2. Press **Auto sync**. TabLab listens for the beat and sets the track tempo and the start of bar 1.
 3. Press **Space** to check. If it sounds twice too fast or too slow, use **÷2** or **×2**.
-4. To adjust by hand: set the tempo (or use **Tap tempo**), then drag the **1** line in the waveform onto the first beat of the song. You can also press **Bar 1 starts now** while the track plays.
+4. To adjust by hand: set the track tempo (or use **Tap tempo**), then drag the **1** line in the waveform onto the first beat of the song. You can also press **Bar 1 starts now** while the track plays.
 5. If the band speeds up or slows down later, drag that bar's line onto its beat. It becomes a pinned bar, and the bars in between follow. Double click a pinned bar to unpin it.
+
+The **track tempo** in the backing track panel is the tempo of the recording itself: it lays the bars over the waveform. The **Tempo** in the player bar is the song tempo. Once the track is in sync, change the song tempo and the recording speeds up or slows down to match it, keeping its pitch, with every bar still on its beat. The panel shows how fast the recording plays, and **Play at track tempo** puts it back to its own speed. While the two tempos are the same, changing the track tempo moves the song tempo with it. A recording can be stretched from a quarter of its speed up to four times it.
 
 The practice speed slider slows down the tab and the backing track together, and the recording keeps its pitch. In the browser tests (Chrome), the recording and the tab stay within about 3 ms of each other at normal speed, and within about 15 ms when slowed down or sped up. The audio file stays in your browser and is never uploaded.
 

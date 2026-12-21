@@ -222,6 +222,8 @@
 .tl-cursor-beat { fill: var(--accent-soft); }
 .tl-cursor-note { fill: rgb(0 0 0 / 0%); stroke: var(--accent); stroke-width: 2; }
 .tl-cursor-note.pending { stroke-dasharray: 3 2; }
+/* While the music plays, the column shows where it is: the box for typing a fret would only be in the way. */
+body.playing .tl-cursor-note { display: none; }
 .tl-sel { fill: var(--sel); }
 .tl-loop { fill: var(--loop); }
 .tl-playhead { stroke: var(--play); stroke-width: 2; }

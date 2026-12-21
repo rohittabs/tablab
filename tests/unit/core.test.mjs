@@ -200,9 +200,61 @@ test('normalizeSong round-trips a valid song unchanged', () => {
   s.measures[0].beats[0].strum = 'up';
   s.measures[0].beats[0].text = 'C';
   s.measures[1].section = 'Chorus';
-  s.backingTrack = { fileName: 'a.mp3', offset: 0.5, volume: 0.8, syncPoints: [{ measure: 1, time: 3 }] };
+  s.backingTrack = { fileName: 'a.mp3', offset: 0.5, tempo: 96.5, volume: 0.8, syncPoints: [{ measure: 1, time: 3 }] };
   const again = normalizeSong(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(again, s);
+});
+
+test('a backing track saved without its own tempo plays at the song tempo, as it did before', () => {
+  const s = createSong({ tempo: 88 });
+  const raw = JSON.parse(JSON.stringify(s));
+  raw.backingTrack = { fileName: 'a.mp3', offset: 0.5, volume: 0.8, syncPoints: [] };
+  assert.equal(normalizeSong(raw).backingTrack.tempo, 88);
+  raw.backingTrack.tempo = null;
+  assert.equal(normalizeSong(raw).backingTrack.tempo, 88);
+  raw.backingTrack.tempo = 'fast';
+  assert.equal(normalizeSong(raw).backingTrack.tempo, 88);
+  raw.backingTrack.tempo = 120.456;
+  assert.equal(normalizeSong(raw).backingTrack.tempo, 120.46);
+});
+
+test('the backing track follows the song tempo', () => {
+  const s = createSong({ measures: 8, tempo: 120 });
+  s.backingTrack = { fileName: 'x.mp3', offset: 1, tempo: 120, volume: 1, syncPoints: [] };
+  const tl = buildTimeline(s);
+  let map = new SyncMap(s, tl);
+  assert.equal(map.ratio, 1);
+  assert.equal(map.playRate(1), 1);
+  assert.equal(map.playRate(0.5), 0.5);
+  const before = tl.measures.map((mt) => map.tickToTime(mt.start));
+  // Slower song: the bars stay on the same places in the recording, and the recording plays slower.
+  s.tempo = 90;
+  map = new SyncMap(s, tl);
+  assert.deepEqual(tl.measures.map((mt) => map.tickToTime(mt.start)), before);
+  assert.equal(map.ratio, 0.75);
+  assert.equal(map.playRate(1), 0.75);
+  assert.equal(map.playRate(0.5), 0.375);
+  // Heard tempo: quarter notes per second of map time times the play rate.
+  assert.ok(Math.abs((map.bpmAt(0) * map.playRate(1)) - 90) < 1e-9);
+  // Faster, with pinned bars too: everything scales together.
+  s.backingTrack.syncPoints = [{ measure: 4, time: 9.5 }];
+  s.tempo = 180;
+  map = new SyncMap(s, tl);
+  assert.equal(map.tickToTime(tl.measures[4].start), 9.5);
+  assert.equal(map.playRate(1), 1.5);
+  // Never further than the browsers can stretch a recording.
+  s.tempo = 20;
+  map = new SyncMap(s, tl);
+  assert.equal(map.playRate(0.25), 0.25);
+  s.tempo = 320;
+  s.backingTrack.tempo = 40;
+  map = new SyncMap(s, tl);
+  assert.equal(map.playRate(1.5), 4);
+  // Without a backing track the speed is all there is.
+  s.backingTrack = null;
+  map = new SyncMap(s, tl);
+  assert.equal(map.ratio, 1);
+  assert.equal(map.playRate(0.6), 0.6);
 });
 
 test('text tab export', () => {

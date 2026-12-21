@@ -163,12 +163,13 @@
         <button class="btn ghost" type="button" data-nudge="0.01" title="10 ms later">+10 ms</button>
       </span>
       <span class="grp">
-        <label class="field">Tempo
+        <label class="field" title="The tempo of the recording itself. It lays the bars over the waveform.">Track tempo
           <input id="in-sync-tempo" type="number" step="0.01" min="20" max="320" inputmode="decimal"> BPM
         </label>
-        <button class="btn ghost" type="button" id="btn-half" title="Half the tempo">÷2</button>
-        <button class="btn ghost" type="button" id="btn-double" title="Double the tempo">×2</button>
+        <button class="btn ghost" type="button" id="btn-half" title="Half the track tempo">÷2</button>
+        <button class="btn ghost" type="button" id="btn-double" title="Double the track tempo">×2</button>
       </span>
+      <span id="track-follow" class="track-follow" hidden><span id="track-follow-text"></span> <button class="btn ghost" type="button" id="btn-match-track" title="Set the song tempo to the track tempo, so the recording plays at its own speed">Play at track tempo</button></span>
       <span id="pins" class="pins"></span>
       <span class="spacer"></span>
       <span class="grp">
@@ -176,7 +177,7 @@
         <label class="field">Track volume <input id="vol-track" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
       </span>
     </div>
-    <p class="hint" id="sync-hint">Load an MP3, M4A, WAV or OGG file. Then press Auto sync, or set the tempo and drag the bar 1 line onto the first beat. If the music drifts later on, drag that bar's line onto its beat to pin it.</p>
+    <p class="hint" id="sync-hint">Load an MP3, M4A, WAV or OGG file. Then press Auto sync, or set the track tempo and drag the bar 1 line onto the first beat. If the music drifts later on, drag that bar's line onto its beat to pin it. Once it is in sync, change the song tempo and the recording follows it, without changing its pitch.</p>
   </section>
 
   <footer class="player" aria-label="Player">
@@ -190,7 +191,7 @@
       <button id="btn-metronome" class="pbtn toggle" type="button" aria-pressed="false" title="Metronome (M)"><span class="ic" data-icon="metronome"></span><span class="word">Click</span></button>
     </div>
     <div class="pgroup tempo">
-      <label class="field" title="Song tempo in quarter notes per minute"><span>Tempo</span>
+      <label class="field" title="Song tempo in quarter notes per minute. A backing track speeds up or slows down to follow it."><span>Tempo</span>
         <input id="in-tempo" type="number" min="20" max="320" step="1" inputmode="numeric"> BPM
       </label>
       <div class="speedbox">

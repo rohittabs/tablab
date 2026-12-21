@@ -651,7 +651,24 @@ function applyTempo(v, { commit = true } = {}) {
   if (v === editor.song.tempo) return;
   if (commit) editor.commit();
   editor.song.tempo = v;
-  songChanged({ render: false });
+  songChanged(); // the tempo is written above the tab too
+}
+
+/**
+ * Set the tempo of the backing track recording, which lays the bars over it. While the song tempo is
+ * the same as the track tempo they move together, so the recording plays at its own speed. Once the
+ * song tempo has been changed, it stays, and the recording keeps following it.
+ */
+function applyTrackTempo(v, { commit = true } = {}) {
+  const bt = editor.song.backingTrack;
+  if (!bt || !Number.isFinite(v)) return;
+  v = Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, v)) * 100) / 100;
+  if (v === bt.tempo) return;
+  if (commit) editor.commit();
+  const linked = Math.abs(editor.song.tempo - bt.tempo) < 0.005;
+  if (linked) editor.song.tempo = v;
+  bt.tempo = v;
+  songChanged({ render: linked });
 }
 
 // ------------------------------------------------------------------ commands
@@ -1345,7 +1362,18 @@ function updateSyncFields() {
   const off = $('#in-offset');
   if (document.activeElement !== off) off.value = bt ? bt.offset.toFixed(3) : '0.000';
   const tempo = $('#in-sync-tempo');
-  if (document.activeElement !== tempo) tempo.value = String(Math.round(editor.song.tempo * 100) / 100);
+  if (document.activeElement !== tempo) tempo.value = String(Math.round((bt ? bt.tempo : editor.song.tempo) * 100) / 100);
+  // How the recording follows the song tempo.
+  const follow = $('#track-follow');
+  const ratio = bt ? map.ratio : 1;
+  const rate = bt ? map.playRate(1) : 1;
+  follow.hidden = !bt || Math.abs(ratio - 1) < 0.0005;
+  if (!follow.hidden) {
+    const pct = Math.round(rate * 1000) / 10;
+    $('#track-follow-text').textContent = rate !== ratio
+      ? `The recording plays at ${pct}%, as far as it can go, so the song plays at ${Math.round(bt.tempo * rate * 100) / 100} BPM`
+      : `The recording plays at ${pct}% to follow the song tempo of ${Math.round(editor.song.tempo * 100) / 100} BPM`;
+  }
   const n = bt ? bt.syncPoints.length : 0;
   const pins = $('#pins');
   if (pins.dataset.n !== String(n)) {
@@ -1360,11 +1388,11 @@ function updateSyncFields() {
         toast('All bars unpinned. Only bar 1 and the tempo set the sync now.');
       });
   }
-  for (const el of $$('#sync-panel [data-nudge], #in-offset, #in-sync-tempo, #btn-half, #btn-double')) el.disabled = !bt;
+  for (const el of $$('#sync-panel [data-nudge], #in-offset, #in-sync-tempo, #btn-half, #btn-double, #btn-match-track')) el.disabled = !bt;
 }
 
 function ensureBacking() {
-  if (!editor.song.backingTrack) editor.song.backingTrack = { fileName: engine.track ? engine.track.name : 'backing track', offset: 0, volume: prefs.volumes.track, syncPoints: [] };
+  if (!editor.song.backingTrack) editor.song.backingTrack = { fileName: engine.track ? engine.track.name : 'backing track', offset: 0, tempo: editor.song.tempo, volume: prefs.volumes.track, syncPoints: [] };
   return editor.song.backingTrack;
 }
 
@@ -1382,7 +1410,7 @@ async function loadAudioFile(file) {
     const s = editor.song;
     if (!s.backingTrack || s.backingTrack.fileName !== file.name) {
       editor.commit();
-      s.backingTrack = { fileName: file.name, offset: 0, volume: prefs.volumes.track, syncPoints: [] };
+      s.backingTrack = { fileName: file.name, offset: 0, tempo: s.tempo, volume: prefs.volumes.track, syncPoints: [] };
     }
     engine.setVolume('track', s.backingTrack.volume);
     $('#vol-track').value = String(s.backingTrack.volume);
@@ -1481,10 +1509,13 @@ function initSyncPanel() {
       const bt = ensureBacking();
       bt.offset = res.offset;
       bt.syncPoints = [];
-      editor.song.tempo = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, res.bpm));
-      songChanged({ render: false });
+      // A new track starts at its own speed, so the song tempo moves with it.
+      const bpm = Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, res.bpm)) * 100) / 100;
+      if (Math.abs(editor.song.tempo - bt.tempo) < 0.005) editor.song.tempo = bpm;
+      bt.tempo = bpm;
+      songChanged();
       syncPanel.show(res.offset);
-      toast(`Tempo ${res.bpm} BPM, bar 1 at ${res.offset.toFixed(2)} s. Press play to check. If it feels twice too fast or slow, use ÷2 or ×2.`, 7000);
+      toast(`Track tempo ${res.bpm} BPM, bar 1 at ${res.offset.toFixed(2)} s. Press play to check. If it feels twice too fast or slow, use ÷2 or ×2.`, 7000);
     }, 30);
   });
   $('#btn-tap').addEventListener('click', () => {
@@ -1504,9 +1535,10 @@ function initSyncPanel() {
     iv.sort((a, b) => a - b);
     const med = iv[Math.floor(iv.length / 2)];
     const bpm = Math.round((60000 / med) * 10) / 10;
-    applyTempo(bpm, { commit: !tap.committed });
+    if (editor.song.backingTrack) applyTrackTempo(bpm, { commit: !tap.committed });
+    else applyTempo(bpm, { commit: !tap.committed });
     tap.committed = true;
-    toast(`Tempo ${bpm} BPM`, 1200);
+    toast(`${editor.song.backingTrack ? 'Track tempo' : 'Tempo'} ${bpm} BPM`, 1200);
   });
   $('#btn-set-start').addEventListener('click', () => {
     const pos = engine.isPlaying() ? engine.position() : null;
@@ -1525,9 +1557,10 @@ function initSyncPanel() {
   for (const b of $$('#sync-panel [data-nudge]')) {
     b.addEventListener('click', () => setOffset((editor.song.backingTrack ? editor.song.backingTrack.offset : 0) + Number(b.dataset.nudge)));
   }
-  $('#in-sync-tempo').addEventListener('change', (e) => applyTempo(Number(e.target.value)));
-  $('#btn-half').addEventListener('click', () => applyTempo(editor.song.tempo / 2));
-  $('#btn-double').addEventListener('click', () => applyTempo(editor.song.tempo * 2));
+  $('#in-sync-tempo').addEventListener('change', (e) => applyTrackTempo(Number(e.target.value)));
+  $('#btn-half').addEventListener('click', () => editor.song.backingTrack && applyTrackTempo(editor.song.backingTrack.tempo / 2));
+  $('#btn-double').addEventListener('click', () => editor.song.backingTrack && applyTrackTempo(editor.song.backingTrack.tempo * 2));
+  $('#btn-match-track').addEventListener('click', () => editor.song.backingTrack && applyTempo(editor.song.backingTrack.tempo));
   $('#chk-tab-sound').addEventListener('change', (e) => {
     prefs.synthOn = e.target.checked;
     engine.setSynthOn(prefs.synthOn);
@@ -1879,7 +1912,7 @@ async function start() {
   initSyncPanel();
   const themed = looks.set(prefs.look, { save: false });
   $('#in-speed').value = String(prefs.speed);
-  engine.rate = prefs.speed;
+  engine.speed = prefs.speed;
   setCountIn(prefs.countIn);
   setMetronome(prefs.metronome);
   setNotation(prefs.notation, false);

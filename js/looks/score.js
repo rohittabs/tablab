@@ -53,9 +53,10 @@ export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 /
  * { bars: [{ t, d, unit, beat }], groups: [{ t, d, m, b, notes, strum }], labels: [{ t, d, text }],
  *   marks: [{ t, name }], by: notes of each string, length, strings, names }
  * A bar has the length of one beat (`unit`) and how many beats came before it (`beat`).
- * A note is { t, d, s, f, text, bend, prebend, release, to, hammer, soft, muted, dead, vibrato, ghost, harmonic }, where
- * `to` is which way it slides, `hammer` joins it to the next note on its string, and `soft` is a note
- * reached that way.
+ * A note is { t, d, s, f, text, bend, prebend, release, to, toFret, hammer, pull, soft, muted, dead, vibrato, ghost,
+ * harmonic }, where `to` is which way it slides (1 up, -1 down) and `toFret` the fret it slides to (null when it
+ * slides out), `hammer` joins it to the next note on its string without picking (a hammer-on, or a pull-off when
+ * `pull` is set), and `soft` is a note reached by a hammer-on, pull-off or slide.
  */
 export function playScore(song, timeline) {
   let beats = 0;
@@ -78,7 +79,12 @@ export function playScore(song, timeline) {
       // Where a note goes at its end: which way it slides, and whether it joins the next one.
       const leads = (n) => {
         const next = n.slide || n.hammer ? connectedNote(song, m, b, n.string) : null;
-        return { to: n.slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0, hammer: !!(n.hammer && next) };
+        return {
+          to: n.slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0,
+          toFret: n.slide && next ? next.note.fret : null,
+          hammer: !!(n.hammer && next),
+          pull: !!(n.hammer && next && next.note.fret < n.fret),
+        };
       };
       const picked = beat.notes.filter((n) => {
         if (!isHeld(song, m, b, n)) return true;
@@ -126,11 +132,11 @@ export function playScore(song, timeline) {
 }
 
 /**
- * How far above its fret a note has moved, in string gaps, at u (0 to 1) through a note that lasts
- * `sec` seconds: up for a bend and back down when it is released, towards the next note for a slide, to and fro for vibrato.
+ * How far a note pushes its string sideways, in string gaps, at u (0 to 1) through a note that lasts
+ * `sec` seconds: up for a bend and back down when it is released, to and fro for vibrato. A slide moves
+ * along the string, not across it, so it does not rise (see slideFret).
  */
 export function rise(n, u, sec) {
-  if (n.to) return n.to * 0.5 * ease((u - 0.5) / 0.28) * (1 - ease((u - 0.83) / 0.17));
   let y = 0;
   if (n.bend) {
     const up = n.prebend ? 1 : ease((u - 0.06) / clamp(0.2 / sec, 0.16, 0.45));
@@ -140,6 +146,19 @@ export function rise(n, u, sec) {
   if (n.vibrato) y += (n.bend ? 0.14 : 0.19) * Math.sin(2 * Math.PI * 5.4 * u * sec) * ease((u - 0.1) / 0.3);
   return y;
 }
+
+/** When a sliding note starts and stops moving, as parts (0 to 1) of the note. */
+export const SLIDE = [0.45, 0.9];
+
+/** The fret a sliding note is at, u (0 to 1) through it. A slide out falls five frets, as it sounds. */
+export function slideFret(n, u) {
+  if (!n.to) return n.f;
+  const target = n.toFret ?? Math.max(0, n.f - 5);
+  return Math.round(lerp(n.f, target, ease((u - SLIDE[0]) / (SLIDE[1] - SLIDE[0]))));
+}
+
+/** The letter for a hammer-on (H) or pull-off (P), as in written tab. */
+export const legatoLetter = (n) => (n.pull ? 'P' : 'H');
 
 /** How hard a string swings at t, from 0 to 1. `notes` are its notes, `rate` is quarter notes per second. */
 export function swing(notes, t, rate) {

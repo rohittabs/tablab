@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createBeat, createMeasure, createSong, normalizeSong } from '../../js/core/model.js';
 import { buildTimeline } from '../../js/core/timing.js';
-import { beatAt, feelAt, lastAt, playScore, swing, unroll } from '../../js/looks/score.js';
+import { beatAt, feelAt, lastAt, legatoLetter, playScore, rise, slideFret, swing, unroll } from '../../js/looks/score.js';
 import { PALETTES, paletteKey } from '../../js/looks/palettes.js';
 
 // The screen draws on a canvas. Cutting a song into lines does not need one, so an empty stand-in will do.
@@ -96,4 +96,35 @@ test('Retro cuts every song into lines that join up and fit the screen', () => {
       }
     }
   }
+});
+
+test('hammer-ons, pull-offs and slides are told apart, as in written tab', () => {
+  const song = createSong({ measures: 1 });
+  const notes = [
+    { string: 1, fret: 5, hammer: true }, // hammer-on to 7
+    { string: 1, fret: 7, hammer: true }, // pull-off to 5
+    { string: 1, fret: 5, slide: true }, // slide up to 9
+    { string: 1, fret: 9, slide: true }, // slide down to 4
+    { string: 1, fret: 4 },
+    { string: 1, fret: 12, slide: true }, // slide out
+  ];
+  song.measures[0].beats = notes.map((n) => ({ ...createBeat(8), notes: [n] }));
+  song.measures[0].beats.push(createBeat(4));
+  const [h, p, up, down, last, out] = playScore(normalizeSong(song), buildTimeline(normalizeSong(song))).by[1];
+  assert.equal(legatoLetter(h), 'H');
+  assert.equal(legatoLetter(p), 'P');
+  assert.ok(h.hammer && !h.pull && p.hammer && p.pull);
+  assert.ok(p.soft && up.soft && !h.soft, 'notes reached without picking');
+  assert.deepEqual([up.to, up.toFret, down.to, down.toFret, out.to, out.toFret], [1, 9, -1, 4, -1, null]);
+  assert.ok(!last.to && !last.hammer);
+  // A slide moves along the string, never across it like a bend.
+  for (const u of [0, 0.3, 0.6, 0.9, 1]) assert.equal(rise(up, u, 1), 0);
+  // Its number counts the frets it passes, and arrives at the next note's fret.
+  const frets = [0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((u) => slideFret(up, u));
+  assert.equal(frets[0], 5);
+  assert.equal(frets.at(-1), 9);
+  for (let i = 1; i < frets.length; i++) assert.ok(frets[i] >= frets[i - 1] && frets[i] - frets[i - 1] <= 2, frets.join(' '));
+  assert.equal(slideFret(down, 1), 4);
+  assert.equal(slideFret(out, 1), 7, 'a slide out falls five frets, as it sounds');
+  assert.equal(slideFret(h, 0.8), 5, 'only slides count');
 });

@@ -105,17 +105,26 @@ export function previousNote(song, m, b, string) {
   return note ? { m: prev.m, b: prev.b, note } : null;
 }
 
+/** Fastest and slowest the recording is stretched to. Firefox mutes audio outside 0.25 to 4. */
+export const MIN_RATE = 0.25;
+export const MAX_RATE = 4;
+
 /**
  * Maps ticks to seconds and back.
  * Without a backing track, time 0 is the start of measure 1 and the song tempo applies throughout.
  * With a backing track, time is the position in the audio file: measure 1 starts at `offset`,
  * and each sync point pins the start of a measure to a time in the audio. Between pins the
  * tempo is constant (linear interpolation). After the last pin the last segment's tempo continues.
+ * The recording's own tempo (backingTrack.tempo) lays the bars over it, and the whole recording
+ * plays `ratio` times as fast, so that it follows the song tempo.
  */
 export class SyncMap {
   constructor(song, timeline) {
-    this.spt = 60 / (song.tempo * TPQ);
     const bt = song.backingTrack;
+    const trackTempo = bt && bt.tempo > 0 ? bt.tempo : song.tempo;
+    this.spt = 60 / (trackTempo * TPQ);
+    /** How much faster than the recording the song plays (1 without a backing track). */
+    this.ratio = song.tempo / trackTempo;
     const anchors = [{ tick: 0, time: bt ? bt.offset : 0, measure: 0 }];
     if (bt) {
       for (const sp of bt.syncPoints) {
@@ -182,9 +191,14 @@ export class SyncMap {
     return a[i].tick + (time - a[i].time) / slope;
   }
 
-  /** Quarter notes per minute in force at `tick`. */
+  /** Quarter notes per minute in force at `tick`, in the recording (before it follows the song tempo). */
   bpmAt(tick) {
     return 60 / (this.slopeAt(tick) * TPQ);
+  }
+
+  /** Seconds of map time that pass in one second of listening at practice speed `speed`. */
+  playRate(speed = 1) {
+    return Math.min(MAX_RATE, Math.max(MIN_RATE, speed * this.ratio));
   }
 }
 
