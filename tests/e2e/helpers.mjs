@@ -1,4 +1,4 @@
-// Shared setup for the browser tests: a local server, Chromium, and a page that records errors.
+// Shared setup for the browser tests: a local server, a browser, and a page that records errors.
 
 import { createRequire } from 'node:module';
 import { startServer } from '../../tools/serve.mjs';
@@ -8,17 +8,29 @@ const require = createRequire(import.meta.url);
 /** The theme to run the whole suite in: TABLAB_LOOK=stage or TABLAB_LOOK=retro. Classic when it is not set. */
 export const LOOK = process.env.TABLAB_LOOK || 'classic';
 
+/** The browser to run it in: TABLAB_BROWSER=webkit (Safari's engine) or firefox. Chromium when it is not set. */
+export const BROWSER = process.env.TABLAB_BROWSER || 'chromium';
+
 export async function setup() {
-  const { chromium } = require('playwright');
   const server = await startServer(0);
   const port = server.address().port;
-  const options = { args: (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean) };
-  if (process.env.CHROMIUM_PATH) options.executablePath = process.env.CHROMIUM_PATH;
-  const browser = await chromium.launch(options);
+  let connected = true;
+  const [answer] = server.listeners('request');
+  server.removeAllListeners('request').on('request', (req, res) => (connected ? answer(req, res) : req.socket.destroy()));
+  const options = {};
+  if (BROWSER === 'chromium') {
+    options.args = (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean);
+    if (process.env.CHROMIUM_PATH) options.executablePath = process.env.CHROMIUM_PATH;
+  }
+  const browser = await require('playwright')[BROWSER].launch(options);
   const base = `http://127.0.0.1:${port}/`;
   return {
     base,
     browser,
+    /** Take the connection away, or give it back. (Playwright's own way of doing it goes past the service worker in WebKit.) */
+    connect(on) {
+      connected = on;
+    },
     async close() {
       await browser.close();
       await new Promise((r) => server.close(r));
@@ -123,4 +135,122 @@ export function clickTrack({ bpm = 100, offset = 0.5, seconds = 12, sampleRate =
     }
   }
   return wav(out, sampleRate);
+}
+
+/** Load a recording as the backing track, and wait until TabLab has listened to it. */
+export async function loadRecording(page, buffer, name = 'Riff.wav') {
+  if (await page.isHidden('#sync-panel')) await page.click('#btn-track');
+  await page.setInputFiles('#file-audio', { name, mimeType: 'audio/wav', buffer });
+  await heardTrack(page);
+}
+
+/** Wait until the recording is loaded, and TabLab has listened to it if it had to. */
+export async function heardTrack(page) {
+  await page.waitForFunction(() => {
+    const { editor, engine, listening } = window.tablab;
+    return engine.track && !listening && editor.song.backingTrack && editor.song.backingTrack.tempoFrom;
+  }, null, { timeout: 20000 });
+}
+
+/**
+ * Record what the tab's notes and the backing track sound like from now on, apart from each other.
+ * Returns a function that gives { tab, track, rate, start }: the sound of each, and when it starts on the audio clock.
+ */
+export async function listenIn(page) {
+  await page.evaluate(async () => {
+    const e = window.tablab.engine;
+    const ctx = e.ensureContext();
+    const code = `registerProcessor('tape', class extends AudioWorkletProcessor {
+      process(inputs) {
+        const both = new Float32Array(256);
+        inputs.forEach((input, i) => input[0] && both.set(input[0], i * 128));
+        this.port.postMessage({ frame: currentFrame, both }, [both.buffer]);
+        return true;
+      }
+    });`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    const tape = new AudioWorkletNode(ctx, 'tape', { numberOfInputs: 2, channelCount: 1, channelCountMode: 'explicit' });
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    e.synthBus.connect(tape, 0, 0);
+    e.trackBus.connect(tape, 0, 1);
+    tape.connect(mute);
+    mute.connect(ctx.destination);
+    window.__tape = [];
+    tape.port.onmessage = (m) => window.__tape.push(m.data);
+  });
+  return async () => {
+    const { frame, rate, data } = await page.evaluate(() => {
+      const parts = window.__tape;
+      const all = new Float32Array(parts.length * 256);
+      parts.forEach((p, i) => all.set(p.both, i * 256));
+      let text = '';
+      const bytes = new Uint8Array(all.buffer);
+      for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return { frame: parts[0].frame, rate: window.tablab.engine.ctx.sampleRate, data: btoa(text) };
+    });
+    const bytes = Buffer.from(data, 'base64');
+    const all = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+    const tab = new Float32Array(all.length / 2);
+    const track = new Float32Array(all.length / 2);
+    for (let i = 0; i < all.length; i++) (i & 128 ? track : tab)[((i >> 8) << 7) + (i & 127)] = all[i];
+    return { tab, track, rate, start: frame / rate };
+  };
+}
+
+/** How loud a sound gets in each millisecond, compared with just before: high where a note starts. */
+function attacks(x, rate) {
+  const step = rate / 1000;
+  const n = Math.floor(x.length / step);
+  const level = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    let s = 0;
+    for (let j = Math.floor(i * step); j < Math.floor((i + 1) * step); j++) s += (x[j] - x[j - 1]) ** 2; // the bright part, which a pick makes
+    level[i] = Math.sqrt(s / step);
+  }
+  const out = new Float32Array(n);
+  for (let i = 10; i < n; i++) {
+    let now = 0;
+    let before = 0;
+    for (let k = 0; k < 5; k++) {
+      now += level[i - k];
+      before += level[i - 5 - k];
+    }
+    out[i] = Math.max(0, now - before);
+  }
+  return out;
+}
+
+/**
+ * How far the notes in `track` come after those in `tab`, in seconds, for every `window` seconds of the sound:
+ * [{ at, late, match }]. match is how much alike they are there, up to 1.
+ */
+export function compareAttacks({ tab, track, rate }, { window = 2, reach = 0.25 } = {}) {
+  const a = attacks(tab, rate);
+  const b = attacks(track, rate);
+  const size = Math.round(window * 1000);
+  const span = Math.round(reach * 1000);
+  const out = [];
+  for (let from = 0; from + size <= a.length; from += size) {
+    let best = -1;
+    let late = 0;
+    for (let d = -span; d <= span; d++) {
+      let ab = 0;
+      let aa = 0;
+      let bb = 0;
+      for (let i = from; i < from + size; i++) {
+        const y = b[i + d] || 0;
+        ab += a[i] * y;
+        aa += a[i] * a[i];
+        bb += y * y;
+      }
+      const match = aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
+      if (match > best) {
+        best = match;
+        late = d;
+      }
+    }
+    out.push({ at: from / 1000, late: late / 1000, match: best });
+  }
+  return out;
 }

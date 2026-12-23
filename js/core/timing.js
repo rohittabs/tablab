@@ -113,8 +113,9 @@ export const MAX_RATE = 4;
  * Maps ticks to seconds and back.
  * Without a backing track, time 0 is the start of measure 1 and the song tempo applies throughout.
  * With a backing track, time is the position in the audio file: measure 1 starts at `offset`,
- * and each sync point pins the start of a measure to a time in the audio. Between pins the
- * tempo is constant (linear interpolation). After the last pin the last segment's tempo continues.
+ * and each sync point pins the start of a measure to a time in the audio (the measure after the last
+ * one is the end of the song). Between pins the tempo is constant (linear interpolation). After the
+ * last pin the last segment's tempo continues.
  * The recording's own tempo (backingTrack.tempo) lays the bars over it, and the whole recording
  * plays `ratio` times as fast, so that it follows the song tempo.
  */
@@ -129,9 +130,9 @@ export class SyncMap {
     if (bt) {
       for (const sp of bt.syncPoints) {
         const mt = timeline.measures[sp.measure];
-        if (!mt) continue;
+        const tick = mt ? mt.start : sp.measure === timeline.measures.length ? timeline.totalTicks : -1;
         const prev = anchors[anchors.length - 1];
-        if (mt.start > prev.tick && sp.time > prev.time + 0.02) anchors.push({ tick: mt.start, time: sp.time, measure: sp.measure });
+        if (tick > prev.tick && sp.time > prev.time + 0.02) anchors.push({ tick, time: sp.time, measure: sp.measure });
       }
     }
     this.anchors = anchors;
@@ -295,4 +296,9 @@ export function buildEvents(song, timeline, fromTick = 0, toTick = Infinity) {
 export function clickTicks(timeline, mi) {
   const mt = timeline.measures[Math.max(0, Math.min(mi, timeline.measures.length - 1))];
   return WHOLE / mt.ts[1];
+}
+
+/** Whether a song has next to no notes yet, so that there is nothing to compare a recording with. */
+export function isBlank(song, timeline = buildTimeline(song)) {
+  return buildEvents(song, timeline).filter((ev) => ev.kind === 'beat' && ev.notes.some((n) => !n.legato)).length < 3;
 }

@@ -139,7 +139,8 @@ describe('keyboard entry', () => {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('h');
     assert.match(await page.textContent('#toast'), /Type a fret number first/);
-    // The tab shows the chord, the section and the technique marks.
+    // The tab shows the chord, the section and the technique marks, once it has been drawn again.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const svg = await page.innerHTML('#systems');
     assert.match(svg, /Am7/);
     assert.match(svg, /Chorus/);

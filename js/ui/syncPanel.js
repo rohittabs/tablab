@@ -79,18 +79,19 @@ export class SyncPanel {
     this.view.start = Math.max(-40 / this.view.pps, Math.min(maxStart, this.view.start));
   }
 
-  /** Bar lines inside the view: [{ m, t, x, pinned }] */
+  /** Bar lines inside the view, and the end of the tab as one more: [{ m, t, x, pinned }] */
   _bars() {
     const st = this.h.state();
     if (!st.map || !st.timeline) return [];
     const pinned = new Set((st.song.backingTrack ? st.song.backingTrack.syncPoints : []).map((p) => p.measure));
     const w = this.canvas.clientWidth || 600;
     const out = [];
-    for (const mt of st.timeline.measures) {
-      const t = st.map.tickToTime(mt.start);
+    const { measures, totalTicks } = st.timeline;
+    for (let m = 0; m <= measures.length; m++) {
+      const t = st.map.tickToTime(m < measures.length ? measures[m].start : totalTicks);
       const x = this._x(t);
       if (x < -20 || x > w + 20) continue;
-      out.push({ m: mt.index, t, x, pinned: mt.index === 0 || pinned.has(mt.index) });
+      out.push({ m, t, x, pinned: m === 0 || pinned.has(m) });
     }
     return out;
   }
@@ -161,7 +162,7 @@ export class SyncPanel {
     }
     // Beat ticks
     if (st.map && st.timeline) {
-      const beatSec = (60 / st.song.tempo);
+      const beatSec = 60 / (st.song.backingTrack ? st.song.backingTrack.tempo : st.song.tempo);
       if (beatSec * this.view.pps > 14) {
         g.strokeStyle = col.bar;
         g.globalAlpha = 0.35;
@@ -202,7 +203,7 @@ export class SyncPanel {
       g.lineTo(x, h);
       g.stroke();
       g.globalAlpha = 1;
-      const label = String(bar.m + 1);
+      const label = st.timeline && bar.m === st.timeline.measures.length ? 'End' : String(bar.m + 1);
       if (bar.pinned) {
         const tw = g.measureText(label).width + 10;
         g.fillStyle = col.accent;
@@ -212,9 +213,10 @@ export class SyncPanel {
         g.fillText(label, x + 4, 13);
         lastLabelX = x + tw;
       } else if (x - lastLabelX > 22) {
+        const tw = g.measureText(label).width + 3;
         g.fillStyle = col.muted;
-        g.fillText(label, x + 3, 13);
-        lastLabelX = x + g.measureText(label).width + 3;
+        g.fillText(label, x + tw > w ? x - tw : x + 3, 13); // before its line where there is no room after it
+        lastLabelX = x + tw;
       }
     }
     g.lineWidth = 1;

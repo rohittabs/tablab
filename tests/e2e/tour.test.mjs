@@ -345,13 +345,16 @@ describe('offline', () => {
     const app = await env.open({ query: '' });
     await app.evaluate(() => navigator.serviceWorker.ready);
     await app.waitForFunction(async () => !!(await caches.match('about.html')) && !!(await caches.match('js/tour.js')) && !!(await caches.match('css/tour.css')));
-    await app.context().setOffline(true);
-    for (const path of PAGES) {
-      await app.goto(env.base + path);
-      await app.waitForSelector('html[data-ready]');
-      assert.ok((await app.locator('[data-tab] svg.tl-system').count()) >= 4, `${path} works offline`);
+    env.connect(false);
+    try {
+      for (const path of PAGES) {
+        await app.goto(env.base + path);
+        await app.waitForSelector('html[data-ready]');
+        assert.ok((await app.locator('[data-tab] svg.tl-system').count()) >= 4, `${path} works offline`);
+      }
+    } finally {
+      env.connect(true);
     }
-    await app.context().setOffline(false);
     await app.context().close();
   });
 });

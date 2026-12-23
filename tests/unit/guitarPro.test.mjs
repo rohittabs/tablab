@@ -94,3 +94,22 @@ test('tracks: bass and ukulele open, drums are not offered', () => {
   assert.deepEqual(tabTracks(score).map((t) => [t.name, t.tuning.length, t.notes]), [['Lead', 6, 1], ['Bass', 4, 1], ['Uke', 4, 1]]);
   assert.deepEqual([0, 1, 2].map((i) => open(bytes, i).song).map((s) => [s.title, s.instrument]), [['Band, Lead', 'guitar'], ['Band, Bass', 'guitar'], ['Band, Uke', 'ukulele']]);
 });
+
+test('a recording inside a file has its own tempo, from the bars that were placed on it', () => {
+  const at = (barIndex, seconds, barPosition = 0) => ({ barIndex, barOccurence: 0, barPosition, millisecondOffset: seconds * 1000 });
+  const read = (text, sync) => {
+    const { score, order } = readGuitarPro(alphaTab, newFile(alphaTab, text));
+    return songFromTrack(score, tabTracks(score)[0], { order, sync, title: 'Placed' }).song;
+  };
+  // Written at 90 and recorded at 120, where a bar takes 2 seconds.
+  const song = read('\\tempo 90 . 1.1.1 | 2.1.1 | 3.1.1 | 4.1.1', [at(0, 0.5), at(1, 2.5), at(1, 3.4, 0.5), at(3, 6.5)]);
+  assert.equal(song.tempo, 90);
+  assert.deepEqual(song.backingTrack.syncPoints, [{ measure: 1, time: 2.5 }, { measure: 3, time: 6.5 }]);
+  assert.deepEqual([song.backingTrack.offset, song.backingTrack.tempo, song.backingTrack.tempoFrom], [0.5, 120, 'file']);
+  // The song keeps the first tempo of a file, so what comes after a change does not count.
+  const changes = read('\\tempo 90 . 1.1.1 | 2.1.1 | \\tempo 180 3.1.1 | 4.1.1', [at(0, 0.5), at(1, 2.5), at(2, 4.5), at(3, 5.5)]);
+  assert.deepEqual([changes.tempo, changes.backingTrack.tempo], [90, 120]);
+  // Without placed bars nobody knows, and TabLab listens to the recording.
+  const { backingTrack } = read('\\tempo 90 . 1.1.1 | 2.1.1', []);
+  assert.deepEqual([backingTrack.tempo, backingTrack.tempoFrom], [90, undefined]);
+});

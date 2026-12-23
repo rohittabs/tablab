@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createSong } from '../../js/core/model.js';
+import { createBeat, createSong } from '../../js/core/model.js';
 import { Editor } from '../../js/ui/editor.js';
 import { buildTimeline } from '../../js/core/timing.js';
 import { layoutScore, renderSystem, hitTest, findBeat } from '../../js/ui/render.js';
@@ -208,6 +208,42 @@ test('delete selected bars keeps sync points and meters consistent', () => {
   e.setCursor(0, 0);
   e.insertMeasure();
   assert.deepEqual(e.song.backingTrack.syncPoints, [{ measure: 4, time: 10 }]);
+});
+
+test('pinned bars move with their bars, and the pinned end stays the end', () => {
+  const pins = () => e.song.backingTrack.syncPoints.map((p) => [p.measure, p.time]);
+  const e = ed({ measures: 4 });
+  e.song.measures.forEach((m, i) => (m.beats = [{ ...createBeat(1), notes: [{ string: 0, fret: i }] }]));
+  e.song.backingTrack = { fileName: 'a.mp3', offset: 0, tempo: 120, volume: 1, syncPoints: [{ measure: 2, time: 4 }, { measure: 4, time: 8 }] };
+  // A bar in the middle moves the bars after it.
+  e.setCursor(1, 0);
+  e.insertMeasure();
+  assert.deepEqual(pins(), [[3, 4], [5, 8]]);
+  e.deleteMeasures();
+  assert.deepEqual(pins(), [[2, 4], [4, 8]]);
+  // A bar added at the end starts where the song ended until now.
+  e.setCursor(3, 0);
+  e.insertMeasure();
+  assert.equal(e.song.measures.length, 5);
+  assert.deepEqual(pins(), [[2, 4], [4, 8]]);
+  // Pasted bars: over the new empty bar at the end, and in between.
+  e.setCursor(0, 0);
+  e.end({ extend: true });
+  e.copy();
+  e.setCursor(4, 0);
+  e.paste();
+  assert.equal(e.song.measures.length, 5);
+  assert.deepEqual(pins(), [[2, 4], [4, 8]]);
+  e.setCursor(0, 0);
+  e.paste();
+  assert.equal(e.song.measures.length, 6);
+  assert.deepEqual(pins(), [[3, 4], [5, 8]]);
+  // Without the last bars the end is where the first of them was, and never past the end.
+  e.setCursor(4, 0);
+  e.setCursor(5, 0, undefined, { extend: true });
+  e.deleteMeasures();
+  assert.equal(e.song.measures.length, 4);
+  assert.deepEqual(pins(), [[3, 4]]);
 });
 
 test('time signature changes carry forward and redundant ones are dropped', () => {

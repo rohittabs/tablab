@@ -29,7 +29,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Playback.** Hear the tab with a plucked string sound, with a moving playhead that follows the music.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
 - **Loops.** Loop the current bar or any selection to practice a tricky part, or press Shift+L to pick the bars by number. It works the same in every theme, and a label above the player shows which bars loop.
-- **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab can find the tempo and the first beat for you (Auto sync), or you can tap the tempo and drag bar lines onto the beats in the waveform. If a recording speeds up or slows down, pin more bars to the music and TabLab stretches the tab between them. Change the song tempo and the recording follows it, faster or slower, without changing its pitch.
+- **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab listens to it, finds how fast it was played and where bar 1 starts by comparing it with your tab, and lines the two up, also when the playing speeds up or slows down. Then change the tempo of your song as you like: the recording follows it, faster or slower, without changing its pitch.
 - **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
 - **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
 - **Export.** Download a plain text tab, copy it, print it or save it as a PDF, or save the song as a `.tablab` file to share with your teacher or friends.
@@ -81,17 +81,24 @@ On a Mac, use `Cmd` instead of `Ctrl` (the app shows `Cmd` there). On phones and
 
 ### Playing along with a backing track
 
-1. Click **Backing track** in the player bar, then **Load audio file** (or drop an audio file onto the page).
-2. Press **Auto sync**. TabLab listens for the beat and sets the track tempo and the start of bar 1.
-3. Press **Space** to check. If it sounds twice too fast or too slow, use **÷2** or **×2**.
-4. To adjust by hand: set the track tempo (or use **Tap tempo**), then drag the **1** line in the waveform onto the first beat of the song. You can also press **Bar 1 starts now** while the track plays.
-5. If the band speeds up or slows down later, drag that bar's line onto its beat. It becomes a pinned bar, and the bars in between follow. Double click a pinned bar to unpin it.
+1. Click **Backing track** in the player bar, then **Load audio file** (or drop an audio file onto the page). TabLab listens to it for a moment and says how fast it was recorded.
+2. Press **Space**. The recording plays at the tempo of your song, in time with the tab.
+3. Change the **Tempo** in the player bar whenever you like, also while it plays. The recording follows it, keeping its pitch, with every bar still on its beat.
 
-The **track tempo** in the backing track panel is the tempo of the recording itself: it lays the bars over the waveform. The **Tempo** in the player bar is the song tempo. Once the track is in sync, change the song tempo and the recording speeds up or slows down to match it, keeping its pitch, with every bar still on its beat. The panel shows how fast the recording plays, and **Play at track tempo** puts it back to its own speed. While the two tempos are the same, changing the track tempo moves the song tempo with it. A recording can be stretched from a quarter of its speed up to four times it.
+The line above the waveform says what the recording does, such as "Recorded at 90 BPM, plays at your 60 BPM". The button next to it gives your song the tempo of the recording, so that it plays as it was recorded. A recording can be stretched from a quarter of its speed up to four times it.
+
+If the bars are not where they should be:
+
+- **-1 beat** and **+1 beat** move the whole tab, and **-10 ms** and **+10 ms** move it a little. Or drag the **1** line in the waveform onto the first beat of the song, or press **Bar 1 starts now** while the recording plays.
+- **Recorded at** is how fast the recording itself was played. TabLab only needs it to know how much to slow it down or speed it up, so change it when it is wrong, and not to play slower. **Tap tempo** sets it by tapping along, and **÷2** and **×2** are for when it was counted twice too fast or too slow.
+- If the band speeds up or slows down, TabLab pins bars to their beats. Drag the line of any bar onto its beat to pin it yourself, and the bars in between follow. Double click a pinned bar to unpin it.
+- **Auto sync** listens to the recording again, for example after you have written more of the tab.
+
+To find the tempo, TabLab tries every tempo and every starting place, and takes the one where the most of what is heard (where notes start, and which notes sound) is what the tab says. That happens in your browser and takes less than a second for most songs. It needs some notes in the tab: a song without any takes its tempo from the beat of the recording, and TabLab listens again once there are notes. When it is not certain, it says so.
 
 The practice speed slider slows down the tab and the backing track together, and the recording keeps its pitch.
 
-TabLab stretches the recording itself, with Signalsmith Stretch running in the audio thread, on the same clock that times the notes of the tab. So the two cannot drift apart, in any browser, at any tempo or speed, through loops and tempo changes. In the browser tests the clicks of a click track land within 3 ms of the song clock at every speed from half to twice as fast. Loop jumps are planned a whole loop ahead, so they land on time even when the page is busy. If the browser holds the sound back (a phone before the first tap, or during a call), the music waits and starts in step when the sound comes on. Recordings longer than 20 minutes, browsers without AudioWorklet, and the rare case of the stretch failing while playing use the browser's own audio player instead, which is kept in step by checking its position five times a second (within about 15 ms in Chrome). The audio file stays in your browser and is never uploaded.
+TabLab stretches the recording itself, with Signalsmith Stretch running in the audio thread, on the same clock that times the notes of the tab. So the two cannot drift apart, in any browser, at any tempo or speed, through loops and tempo changes. In the browser tests the clicks of a click track land within 3 ms of the song clock at every speed from half to twice as fast, and a riff that was recorded at 90 BPM sounds within 3 ms of its tab at 60 BPM. Loop jumps are planned a whole loop ahead, so they land on time even when the page is busy. If the browser holds the sound back (a phone before the first tap, or during a call), the music waits and starts in step when the sound comes on. Recordings longer than 20 minutes, browsers without AudioWorklet, and the rare case of the stretch failing while playing use the browser's own audio player instead, which is kept in step by checking its position five times a second (within about 15 ms in Chrome). The audio file stays in your browser and is never uploaded.
 
 ## Run it on your own computer
 
@@ -120,9 +127,10 @@ The repository includes a workflow that publishes the app every time `main` chan
 npm test            # unit tests (Node.js only)
 npm run test:e2e    # browser tests in Chromium (run `npx playwright install chromium` once first)
 TABLAB_LOOK=stage npm run test:e2e    # the same in another theme: stage or retro
+TABLAB_BROWSER=webkit npm run test:e2e    # the same in another browser: webkit (Safari's engine) or firefox
 ```
 
-The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), backing track loading, auto sync, dragging bar lines, that the recording and the tab play together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes.
+The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), loading a backing track, finding its tempo, dragging bar lines, that the recording and the tab sound together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes.
 
 ## Browser support
 
@@ -149,7 +157,7 @@ js/tour.js            the About page and the tour: slides, and examples drawn by
 js/core/              song data, timing and sync maths, text tab export
 js/ui/                editor commands, tab and notation drawing, saving, waveform panel
 js/looks/             the themes: the stage, the pedals, and switching between them
-js/audio/             sound engine, plucked string synthesis, beat detection
+js/audio/             sound engine, plucked string synthesis, finding the tempo of a recording
 examples/             example songs
 vendor/               alphaTab, which reads Guitar Pro files, and Signalsmith Stretch, which stretches backing tracks
 assets/               logo, app icons, pictures of the themes, and the fonts with their licenses

@@ -4,7 +4,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, wav } from './helpers.mjs';
+import { BROWSER, setup, wav } from './helpers.mjs';
 
 const SR = 44100;
 const FIRST = 1.0; // first click, and bar 1, in the recording
@@ -40,7 +40,7 @@ async function prepare(speed, songTempo = 120, { exact = true, keep, extra } = {
     ({ FIRST, songTempo, exact }) => {
       const measures = [];
       for (let m = 0; m < 8; m++) measures.push({ beats: [0, 1, 2, 3].map(() => ({ duration: 4, dotted: false, triplet: false, notes: [{ string: 0, fret: 0 }] })) });
-      window.tablab.openSong({ format: 'tablab', version: 1, id: 'sync-test', title: 'Sync test', instrument: 'guitar', tuning: [64, 59, 55, 50, 45, 40], capo: 0, tempo: songTempo, timeSignature: [4, 4], measures, backingTrack: { fileName: 'pulses.wav', offset: FIRST, tempo: 120, volume: 1, syncPoints: [] } });
+      window.tablab.openSong({ format: 'tablab', version: 1, id: 'sync-test', title: 'Sync test', instrument: 'guitar', tuning: [64, 59, 55, 50, 45, 40], capo: 0, tempo: songTempo, timeSignature: [4, 4], measures, backingTrack: { fileName: 'pulses.wav', offset: FIRST, tempo: 120, tempoFrom: 'hand', volume: 1, syncPoints: [] } });
       window.tablab.prefs.countIn = 0;
       window.tablab.engine.useStretch = exact;
     },
@@ -152,9 +152,11 @@ describe('backing track sync accuracy', () => {
   // machines its sound also runs about 12 ms ahead of the recording's own clock, which a web page
   // cannot see. So the limits are wider there. They still catch a missing speed correction or drift.
   // Above 1.5 times as fast, Chromium's stretcher skips most of these short clicks.
+  // WebKit on Linux plays <audio> with GStreamer, about 0.1 s late. Safari has a player of its own.
+  const skip = BROWSER === 'webkit' && process.platform === 'linux' && 'not the player that Safari has';
   for (const [speed, songTempo] of [[1, 120], [0.75, 120], [1, 90], [1, 180]]) {
     const rate = (speed * songTempo) / 120;
-    it(`without TabLab's stretch, clicks line up at ${speed * 100}% speed and ${songTempo} BPM`, async () => {
+    it(`without TabLab's stretch, clicks line up at ${speed * 100}% speed and ${songTempo} BPM`, { skip }, async () => {
       const page = await prepare(speed, songTempo, { exact: false });
       const r = await measure(page, `<audio>, speed ${speed}, ${songTempo} BPM`);
       assert.equal(r.exact, false);

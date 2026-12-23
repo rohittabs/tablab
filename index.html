@@ -142,10 +142,11 @@
       <span id="track-name" class="track-name">No backing track yet</span>
       <button id="btn-remove-audio" class="btn ghost icon-only" type="button" aria-label="Remove backing track" title="Remove backing track" hidden><span class="ic" data-icon="trash"></span></button>
       <span class="spacer"></span>
-      <button id="btn-detect" class="btn" type="button" title="Find the tempo and where bar 1 starts" disabled><span class="ic" data-icon="sparkle"></span>Auto sync</button>
-      <button id="btn-tap" class="btn" type="button" title="Tap along with the beat to set the tempo"><span class="ic" data-icon="tap"></span>Tap tempo</button>
+      <button id="btn-detect" class="btn" type="button" title="Listen to the recording again, to find its tempo and where bar 1 starts" disabled><span class="ic" data-icon="sparkle"></span>Auto sync</button>
+      <button id="btn-tap" class="btn" type="button" title="Tap along with the beat to say how fast the recording is"><span class="ic" data-icon="tap"></span>Tap tempo</button>
       <button id="btn-set-start" class="btn" type="button" title="While the track plays, press on the first beat of bar 1" disabled>Bar 1 starts now</button>
     </div>
+    <div id="track-follow" class="track-follow" role="status" hidden><span id="track-follow-text"></span><button class="btn" type="button" id="btn-match-track" title="Set your song to the tempo of the recording">Play at its own tempo</button></div>
     <div class="wave-wrap">
       <canvas id="wave" class="wave" tabindex="0" aria-label="Waveform with bar lines. Drag a bar line onto the matching beat. Double click a pinned bar to unpin it."></canvas>
       <div class="wave-tools">
@@ -159,17 +160,18 @@
         <label class="field">Bar 1 starts at
           <input id="in-offset" type="number" step="0.01" min="-600" value="0" inputmode="decimal"> s
         </label>
+        <button class="btn ghost" type="button" data-beats="-1" title="Bar 1 starts one beat earlier">-1 beat</button>
+        <button class="btn ghost" type="button" data-beats="1" title="Bar 1 starts one beat later">+1 beat</button>
         <button class="btn ghost" type="button" data-nudge="-0.01" title="10 ms earlier">-10 ms</button>
         <button class="btn ghost" type="button" data-nudge="0.01" title="10 ms later">+10 ms</button>
       </span>
       <span class="grp">
-        <label class="field" title="The tempo of the recording itself. It lays the bars over the waveform.">Track tempo
+        <label class="field" title="How fast the recording was played. To play it slower or faster, change the tempo of your song.">Recorded at
           <input id="in-sync-tempo" type="number" step="0.01" min="20" max="320" inputmode="decimal"> BPM
         </label>
-        <button class="btn ghost" type="button" id="btn-half" title="Half the track tempo">÷2</button>
-        <button class="btn ghost" type="button" id="btn-double" title="Double the track tempo">×2</button>
+        <button class="btn ghost" type="button" id="btn-half" title="The recording is half as fast">÷2</button>
+        <button class="btn ghost" type="button" id="btn-double" title="The recording is twice as fast">×2</button>
       </span>
-      <span id="track-follow" class="track-follow" hidden><span id="track-follow-text"></span> <button class="btn ghost" type="button" id="btn-match-track" title="Set the song tempo to the track tempo, so the recording plays at its own speed">Play at track tempo</button></span>
       <span id="pins" class="pins"></span>
       <span class="spacer"></span>
       <span class="grp">
@@ -177,7 +179,7 @@
         <label class="field">Track volume <input id="vol-track" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
       </span>
     </div>
-    <p class="hint" id="sync-hint">Load an MP3, M4A, WAV or OGG file. Then press Auto sync, or set the track tempo and drag the bar 1 line onto the first beat. If the music drifts later on, drag that bar's line onto its beat to pin it. Once it is in sync, change the song tempo and the recording follows it, without changing its pitch.</p>
+    <p class="hint" id="sync-hint">Load an MP3, M4A, WAV or OGG file. TabLab listens to it, finds its tempo and lines it up with your tab. Then change the tempo of your song as you like: the recording follows it, and its pitch stays the same. If a bar is off, drag its line onto its beat to pin it.</p>
   </section>
 
   <footer class="player" aria-label="Player">
@@ -305,6 +307,18 @@
       <footer>
         <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
         <button class="btn primary" value="ok" type="submit">OK</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-tempo" class="dialog" aria-labelledby="tempo-title">
+    <form method="dialog">
+      <header><h2 id="tempo-title">Which tempo do you mean?</h2></header>
+      <p class="muted" id="tempo-what"></p>
+      <footer>
+        <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+        <button class="btn ghost" id="tempo-track" value="track" type="submit"></button>
+        <button class="btn primary" id="tempo-song" value="song" type="submit" autofocus></button>
       </footer>
     </form>
   </dialog>

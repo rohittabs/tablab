@@ -1,7 +1,7 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v5';
+const CACHE = 'tablab-v6';
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -56,6 +56,9 @@ const CORE = [
   'js/audio/engine.js',
   'js/audio/pluck.js',
   'js/audio/analysis.js',
+  'js/audio/ears.js',
+  'js/audio/listen.js',
+  'js/audio/listenWorker.js',
   'js/tour.js',
   'vendor/alphatab/alphaTab.min.js',
   'vendor/signalsmith/SignalsmithStretch.mjs',
@@ -69,6 +72,7 @@ const CORE = [
   'assets/logo-mark.svg',
   'assets/icons/icon.svg',
   'assets/icons/favicon.svg',
+  'assets/icons/apple-touch-icon.png',
   'assets/icons/favicon-32.png',
   'assets/icons/icon-192.png',
   'assets/icons/icon-512.png',
@@ -77,11 +81,23 @@ const CORE = [
   'examples/power-chord-riff.tablab',
 ];
 
+/**
+ * The same request, but always checked with the server. GitHub Pages lets browsers use a file for ten minutes
+ * without asking, and just after an update that would mix old files with new ones.
+ */
+function fresh(req) {
+  try {
+    return new Request(req, { cache: 'no-cache' });
+  } catch {
+    return req; // a browser that does not allow this for opening a page
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(CORE))
+      .then((cache) => cache.addAll(CORE.map(fresh)))
       .then(() => self.skipWaiting()),
   );
 });
@@ -101,7 +117,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(
-    fetch(req)
+    fetch(fresh(req))
       .then((res) => {
         if (res.ok && res.type === 'basic') {
           const copy = res.clone();

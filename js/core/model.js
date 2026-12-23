@@ -14,14 +14,21 @@
 //     bend), prebend?, release?, tie? (rings on from the beat before), vibrato?, dead?, ghost?, harmonic? }
 // BackingTrack
 //   { fileName, offset: seconds in the recording where bar 1 starts, tempo: the recording's own tempo,
-//     volume, syncPoints: [{ measure, time }] }. The recording is sped up or slowed down by
-//     song.tempo / tempo, so it always follows the song tempo.
+//     tempoFrom?: 'audio' | 'guess' | 'beat' | 'file' | 'hand' | 'song', volume, syncPoints: [{ measure, time }] }.
+//     The recording is sped up or slowed down by song.tempo / tempo, so it always follows the song tempo.
+//     tempoFrom says how the recording's tempo is known: heard in the audio (for certain, as a guess, or by
+//     its beat alone, as the song had no notes yet), from the Guitar Pro file it came with, set by hand, or not
+//     at all (no steady beat, so it is the song tempo). Without it nobody has checked, and TabLab listens to
+//     the recording once it is loaded.
+//     A sync point for the measure after the last one is where the song ends.
 
 import { applyBend, isBend } from './bends.js';
 import { DURATIONS, INSTRUMENTS, LAST_FRET, MAX_TEMPO, MIN_TEMPO, TS_DENOMINATORS, WHOLE } from './constants.js';
 
 export const FORMAT = 'tablab';
 export const VERSION = 1;
+
+const TEMPO_FROM = ['audio', 'guess', 'beat', 'file', 'hand', 'song'];
 
 export const NOTE_FLAGS = ['hammer', 'slide', 'vibrato', 'dead', 'ghost', 'harmonic', 'tie'];
 
@@ -211,18 +218,19 @@ function normalizeBacking(raw, measureCount, songTempo) {
   const bt = {
     fileName: str(raw.fileName, 200, 'backing track'),
     offset: num(raw.offset, -600, 36000, 0),
-    // The tempo of the recording itself. Songs saved before it was kept played the recording at the song tempo.
-    tempo: Math.round(num(raw.tempo ?? songTempo, MIN_TEMPO, MAX_TEMPO, songTempo) * 100) / 100,
+    // The song tempo stands in until the recording has been listened to (see tempoFrom above).
+    tempo: Math.round(num(raw.tempo ?? songTempo, MIN_TEMPO, MAX_TEMPO, songTempo) * 1e4) / 1e4,
     volume: num(raw.volume, 0, 1.5, 0.9),
     syncPoints: [],
   };
+  if (TEMPO_FROM.includes(raw.tempoFrom) && raw.tempo) bt.tempoFrom = raw.tempoFrom;
   if (Array.isArray(raw.syncPoints)) {
     const seen = new Set();
     for (const p of raw.syncPoints) {
       if (!p || typeof p !== 'object') continue;
       const m = Number(p.measure);
       const t = Number(p.time);
-      if (!Number.isInteger(m) || m < 1 || m >= Math.max(1, measureCount) || !Number.isFinite(t) || seen.has(m)) continue;
+      if (!Number.isInteger(m) || m < 1 || m > measureCount || !Number.isFinite(t) || seen.has(m)) continue;
       seen.add(m);
       bt.syncPoints.push({ measure: m, time: t });
     }

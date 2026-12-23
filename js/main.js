@@ -3,7 +3,7 @@
 import { BEND_SHAPES, BEND_SIZES, bendShape, bendSteps } from './core/bends.js';
 import { INSTRUMENTS, KEYS, MAX_SPEED, MAX_TEMPO, MIN_SPEED, MIN_TEMPO, TS_DENOMINATORS, TS_NUMERATORS, TUNING_RANGE, keyName, matchTuning, noteName, noteNameOctave, stringLabels } from './core/constants.js';
 import { createSong, effectiveTimeSignature, measureCapacity, measureContentTicks, normalizeSong, noteAt, uid } from './core/model.js';
-import { SyncMap, buildTimeline, comparePos, locateTick } from './core/timing.js';
+import { SyncMap, buildTimeline, clickTicks, comparePos, isBlank, locateTick } from './core/timing.js';
 import { describeDuration, songToText } from './core/textTab.js';
 import { Editor } from './ui/editor.js';
 import { LS, escapeXml, findBeat, hitTest, layoutScore, renderSystem } from './ui/render.js';
@@ -59,6 +59,8 @@ let storageWarned = false;
 let pendingDragCommit = false;
 let activeLoop = null; // the beats being looped while playing
 let playStart = null; // the beat where playback started
+let listening = null; // while TabLab listens to the loaded recording: { done }, a promise
+let playSoon = null; // play was pressed, and waits for `listening`
 const tap = { times: [], committed: false };
 let printing = false; // true while the browser lays the page out for printing
 
@@ -99,6 +101,7 @@ function pick(select, value) {
 
 function fmtTime(s) {
   if (!Number.isFinite(s)) return '0:00';
+  s += 0.05; // twelve seconds can come out of a decoder as 11.9999
   const m = Math.floor(s / 60);
   const r = Math.floor(s % 60);
   return `${m}:${String(r).padStart(2, '0')}`;
@@ -134,6 +137,7 @@ function setSong(song, { message, recording } = {}) {
  * that only move it in time (tempo, bar 1 position, pinned bars).
  */
 function songChanged({ save = true, retime = true, render = true } = {}) {
+  recallHeard();
   timeline = buildTimeline(editor.song);
   map = new SyncMap(editor.song, timeline);
   engine.setVoice(editor.song.instrument);
@@ -189,11 +193,17 @@ async function restoreTrack(song, recording) {
       updateSyncUI();
       return;
     }
-    await engine.loadTrack(rec.blob, rec.name || song.backingTrack.fileName);
-    if (editor.song.id !== song.id) return;
+    const track = await engine.loadTrack(rec.blob, rec.name || song.backingTrack.fileName);
+    if (!track || editor.song.id !== song.id) return;
     engine.setVolume('track', song.backingTrack.volume ?? prefs.volumes.track);
     updateSyncUI();
     if (syncPanel) syncPanel.fit();
+    const bt = editor.song.backingTrack;
+    if (!bt || bt.tempoFrom) return;
+    // Nobody has checked the tempo of this recording: older versions took it to be the song tempo.
+    const before = { ...bt };
+    const heard = await listenToTrack({ check: true });
+    if (heard && !heard.kept && !recording) toast(describeRepair(heard, before), 9000);
   } catch (e) {
     updateSyncUI();
   }
@@ -438,6 +448,15 @@ async function startPlayback(startTick, { countIn = prefs.countIn } = {}) {
   playStart = { m: here.m, b: here.b };
   setPlayingUI(true);
   lastPlayBeat = null;
+  if (!listening && worthListening()) listenAgain();
+  if (listening) {
+    // The tempo of the recording is known in a moment, and until then it would be out of time.
+    const turn = {};
+    playSoon = turn;
+    await Promise.race([listening.done, new Promise((r) => setTimeout(r, 5000))]);
+    if (playSoon !== turn) return;
+    playSoon = null;
+  }
   await engine.play({ song: editor.song, timeline, map, startTick, loop, countInBars: countIn, speed: prefs.speed });
   if (!engine.isPlaying()) {
     setPlayingUI(false);
@@ -457,11 +476,12 @@ function cursorTick() {
 }
 
 function togglePlay() {
-  if (engine.isPlaying()) stopPlayback();
+  if (engine.isPlaying() || playSoon) stopPlayback();
   else startPlayback(cursorTick());
 }
 
 function stopPlayback() {
+  playSoon = null;
   if (engine.isPlaying()) engine.stop();
   setPlayingUI(false);
 }
@@ -725,20 +745,21 @@ function applyTempo(v, { commit = true } = {}) {
 }
 
 /**
- * Set the tempo of the backing track recording, which lays the bars over it. While the song tempo is
- * the same as the track tempo they move together, so the recording plays at its own speed. Once the
- * song tempo has been changed, it stays, and the recording keeps following it.
+ * Say how fast the recording was played, which lays the bars over it. The song keeps its tempo, and the
+ * recording is sped up or slowed down to it.
  */
 function applyTrackTempo(v, { commit = true } = {}) {
   const bt = editor.song.backingTrack;
   if (!bt || !Number.isFinite(v)) return;
-  v = Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, v)) * 100) / 100;
+  v = Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, v)) * 1e4) / 1e4;
   if (v === bt.tempo) return;
   if (commit) editor.commit();
-  const linked = Math.abs(editor.song.tempo - bt.tempo) < 0.005;
-  if (linked) editor.song.tempo = v;
+  if (Math.abs(v / bt.tempo - 1) > 0.01) bt.syncPoints = []; // bars pinned at another tempo are in the wrong places now
+  const along = isBlank(editor.song, timeline) && atTrackTempo(editor.song); // no notes yet: the bars are laid over the recording as it is
   bt.tempo = v;
-  songChanged({ render: linked });
+  if (along) editor.song.tempo = songTempo(v);
+  setByHand();
+  songChanged({ render: along });
 }
 
 // ------------------------------------------------------------------ commands
@@ -1428,22 +1449,34 @@ function updateSyncUI() {
   if (syncPanel) syncPanel.draw();
 }
 
+/** A tempo as people write it. */
+const bpmText = (x) => String(Math.round(x * 100) / 100);
+
 function updateSyncFields() {
   const bt = editor.song.backingTrack;
   const off = $('#in-offset');
   if (document.activeElement !== off) off.value = bt ? bt.offset.toFixed(3) : '0.000';
   const tempo = $('#in-sync-tempo');
-  if (document.activeElement !== tempo) tempo.value = String(Math.round((bt ? bt.tempo : editor.song.tempo) * 100) / 100);
-  // How the recording follows the song tempo.
-  const follow = $('#track-follow');
+  if (document.activeElement !== tempo) tempo.value = bpmText(bt ? bt.tempo : editor.song.tempo);
+  // What the recording does.
   const ratio = bt ? map.ratio : 1;
   const rate = bt ? map.playRate(1) : 1;
-  follow.hidden = !bt || Math.abs(ratio - 1) < 0.0005;
-  if (!follow.hidden) {
-    const pct = Math.round(rate * 1000) / 10;
-    $('#track-follow-text').textContent = rate !== ratio
-      ? `The recording plays at ${pct}%, as far as it can go, so the song plays at ${Math.round(bt.tempo * rate * 100) / 100} BPM`
-      : `The recording plays at ${pct}% to follow the song tempo of ${Math.round(editor.song.tempo * 100) / 100} BPM`;
+  const same = Math.abs(ratio - 1) < 0.0005;
+  $('#track-follow').hidden = !bt || !engine.track;
+  $('#track-follow').classList.toggle('busy', !!listening);
+  $('#btn-match-track').hidden = !!listening || same;
+  if (bt) {
+    const recorded = `Recorded at ${['guess', 'beat'].includes(bt.tempoFrom) ? 'about ' : ''}${bpmText(bt.tempo)} BPM`;
+    $('#btn-match-track').textContent = `Play at ${bpmText(bt.tempo)} BPM`;
+    $('#track-follow-text').textContent = listening
+      ? 'Listening to the recording to find its tempo and bar 1'
+      : bt.tempoFrom === 'song' && same
+        ? 'No steady beat heard, so the recording plays at its own speed'
+        : rate !== ratio
+          ? `${recorded}. It cannot go as far as your song tempo, so it plays at ${bpmText(bt.tempo * rate)} BPM`
+          : same
+            ? `${recorded}, the tempo of your song`
+            : `${recorded}, plays at your ${bpmText(editor.song.tempo)} BPM`;
   }
   const n = bt ? bt.syncPoints.length : 0;
   const pins = $('#pins');
@@ -1455,15 +1488,21 @@ function updateSyncFields() {
       clear.addEventListener('click', () => {
         editor.commit();
         editor.song.backingTrack.syncPoints = [];
+        setByHand();
         songChanged({ render: false });
         toast('All bars unpinned. Only bar 1 and the tempo set the sync now.');
       });
   }
-  for (const el of $$('#sync-panel [data-nudge], #in-offset, #in-sync-tempo, #btn-half, #btn-double, #btn-match-track')) el.disabled = !bt;
+  for (const el of $$('#sync-panel :is([data-nudge], [data-beats], #in-offset, #in-sync-tempo, #btn-half, #btn-double)')) el.disabled = !bt;
+}
+
+/** The settings for a recording until it has been listened to. */
+function newBacking(fileName) {
+  return { fileName, offset: 0, tempo: editor.song.tempo, volume: prefs.volumes.track, syncPoints: [] };
 }
 
 function ensureBacking() {
-  if (!editor.song.backingTrack) editor.song.backingTrack = { fileName: engine.track ? engine.track.name : 'backing track', offset: 0, tempo: editor.song.tempo, volume: prefs.volumes.track, syncPoints: [] };
+  if (!editor.song.backingTrack) editor.song.backingTrack = newBacking(engine.track ? engine.track.name : 'backing track');
   return editor.song.backingTrack;
 }
 
@@ -1472,29 +1511,154 @@ function keepTrack(songId, blob, name) {
   store.saveTrack(songId, blob, name).catch(() => toast('The audio is too large to keep in this browser. You will need to load it again next time.', 5000));
 }
 
+// ------------------------------------------------------------------ listening to the recording
+
+/** The settings were changed by hand: they stay, also when TabLab is still listening. */
+function setByHand() {
+  listening = null;
+  editor.song.backingTrack.tempoFrom = 'hand';
+}
+
+const songTempo = (bpm) => Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, bpm)) * 100) / 100;
+
+/** Whether the recording plays as fast as it was recorded. */
+const atTrackTempo = (song) => Math.abs(song.tempo - song.backingTrack.tempo) < 0.005;
+
+/** Set the tempo of the recording, bar 1 and the pinned bars by what was heard (see listen.js). */
+function useHeard(song, heard) {
+  const bt = song.backingTrack;
+  if (!heard) {
+    bt.tempoFrom = 'song';
+    return;
+  }
+  // A song without notes takes the tempo of the recording. It is still the same when the first notes tell the tempo better.
+  const along = (heard.empty || bt.tempoFrom === 'beat') && atTrackTempo(song);
+  Object.assign(bt, { tempo: heard.tempo, offset: heard.offset, syncPoints: heard.syncPoints.map((p) => ({ ...p })), tempoFrom: heard.empty ? 'beat' : heard.sure ? 'audio' : 'guess' });
+  if (along) song.tempo = songTempo(heard.tempo);
+}
+
+/** The tempo that TabLab is certain to hear in the recording, or 0. */
+function heardTempo() {
+  const bt = editor.song.backingTrack;
+  const heard = engine.track && engine.track.heard;
+  if (heard) return heard.sure ? heard.tempo : 0;
+  return bt && bt.tempoFrom === 'audio' ? bt.tempo : 0;
+}
+
+/** Undo can bring back the settings from before TabLab listened to the recording. */
+function recallHeard() {
+  const { track } = engine;
+  const bt = editor.song.backingTrack;
+  if (bt && !bt.tempoFrom && !listening && track && track.heard !== undefined) useHeard(editor.song, track.heard);
+}
+
+const notesOf = (song) => JSON.stringify(song.measures);
+
+/**
+ * Listen to the loaded recording to find its own tempo and where the song is in it, and use that.
+ * check: the song has settings for the recording already. They stay when they fit.
+ * certain: use only what is certain.
+ * Resolves to what was heard (see listen.js), or null when nothing was, or when it is not wanted any more.
+ */
+async function listenToTrack({ check = false, certain = false, commit = false } = {}) {
+  const { track } = engine;
+  track.comparedWith = notesOf(editor.song);
+  const { id } = editor.song;
+  let finished;
+  const job = { done: new Promise((r) => (finished = r)) };
+  listening = job;
+  updateSyncFields();
+  let heard = null;
+  let failed = false;
+  try {
+    heard = await engine.listen(JSON.parse(JSON.stringify(editor.song)), { check });
+  } catch (e) {
+    console.warn('The recording could not be listened to:', e);
+    failed = true;
+  }
+  const wanted = listening === job && engine.track === track && editor.song.id === id && !!editor.song.backingTrack;
+  if (listening === job) listening = null;
+  if (wanted && !failed && (!certain || (heard && heard.sure && !heard.empty))) {
+    track.heard = heard;
+    if (commit) editor.commit();
+    useHeard(editor.song, heard);
+    songChanged();
+    if (heard) syncPanel.show(heard.offset);
+  } else {
+    updateSyncFields();
+  }
+  finished();
+  return wanted ? heard : null;
+}
+
+/** Whether the song has new notes that can tell the tempo of the recording, when it is not certain yet. */
+function worthListening() {
+  const bt = editor.song.backingTrack;
+  const { track } = engine;
+  return !!bt && !!track && ['guess', 'beat', 'song'].includes(bt.tempoFrom) && !isBlank(editor.song, timeline) && track.comparedWith !== notesOf(editor.song);
+}
+
+async function listenAgain() {
+  const heard = await listenToTrack({ check: true, certain: true });
+  if (heard && heard.sure && !heard.kept) toast(describeHeard(heard), 8000);
+}
+
+const UNSURE = 'TabLab is not certain, so press play to check. If the bars are off, drag bar 1 onto its beat, or move it by a beat.';
+
+/** What to tell when a recording has just been listened to. */
+function describeHeard(heard) {
+  const { song } = editor;
+  const name = song.backingTrack.fileName;
+  if (!heard) return `No steady beat heard in ${name}, so it plays at its own speed for now. To line it up, tap the tempo and drag bar 1 onto the first beat.`;
+  const recorded = `${name} was recorded at ${bpmText(heard.tempo)} BPM`;
+  if (heard.empty) return `${name} was recorded at about ${bpmText(heard.tempo)} BPM. Once your song has notes, TabLab listens again to line them up with it.`;
+  const follows = Math.abs(song.tempo / heard.tempo - 1) < 0.0005
+    ? `${recorded}, the tempo of your song, and is in time with the tab.`
+    : `${recorded}. It now plays at your ${bpmText(song.tempo)} BPM, in time with the tab.`;
+  return heard.sure ? follows : `${recorded}, as far as TabLab can hear. ${UNSURE}`;
+}
+
+/** What to tell when a song from an older version had the wrong tempo for its recording. */
+function describeRepair(heard, before) {
+  const { song } = editor;
+  if (heard.empty || !heard.sure || Math.abs(heard.tempo / before.tempo - 1) < 0.005) return describeHeard(heard);
+  const slower = song.tempo < heard.tempo;
+  return `${song.backingTrack.fileName} was recorded at ${bpmText(heard.tempo)} BPM, not ${bpmText(before.tempo)}. TabLab now ${slower ? 'slows it down' : 'speeds it up'} to your ${bpmText(song.tempo)} BPM, so it stays in time with the tab.`;
+}
+
 async function loadAudioFile(file) {
   if (!file) return;
   stopPlayback();
   toast('Loading audio…', 10000);
+  const { id } = editor.song;
+  let track = null;
   try {
-    await engine.loadTrack(file, file.name);
-    const s = editor.song;
-    if (!s.backingTrack || s.backingTrack.fileName !== file.name) {
-      editor.commit();
-      s.backingTrack = { fileName: file.name, offset: 0, tempo: s.tempo, volume: prefs.volumes.track, syncPoints: [] };
-    }
-    engine.setVolume('track', s.backingTrack.volume);
-    $('#vol-track').value = String(s.backingTrack.volume);
-    $('#vol-track2').value = String(s.backingTrack.volume);
-    keepTrack(s.id, file, file.name);
-    songChanged();
-    updateSyncUI();
-    syncPanel.fit();
-    toast(`Loaded ${file.name}. Press Auto sync, or set the tempo and drag bar 1 onto the first beat.`, 5000);
+    track = await engine.loadTrack(file, file.name);
   } catch (err) {
     toast(err.message, 6000);
     updateSyncUI();
+    return;
   }
+  const s = editor.song;
+  if (!track || s.id !== id) return;
+  const known = !!s.backingTrack && s.backingTrack.fileName === file.name;
+  if (!known) {
+    editor.commit();
+    s.backingTrack = newBacking(file.name);
+  }
+  engine.setVolume('track', s.backingTrack.volume);
+  $('#vol-track').value = String(s.backingTrack.volume);
+  $('#vol-track2').value = String(s.backingTrack.volume);
+  keepTrack(s.id, file, file.name);
+  songChanged();
+  syncPanel.fit();
+  if (known && ['hand', 'file'].includes(s.backingTrack.tempoFrom)) {
+    toast(`Loaded ${file.name}. The tempo and bar 1 are as they were set for it.`, 5000);
+    return;
+  }
+  toast(`Listening to ${file.name} to find its tempo and bar 1…`, 30000);
+  const heard = await listenToTrack({ check: known });
+  if (engine.track && editor.song.id === id && editor.song.backingTrack && editor.song.backingTrack.tempoFrom !== 'hand') toast(describeHeard(heard), 8000);
 }
 
 function setOffset(t, { commit = true } = {}) {
@@ -1502,7 +1666,52 @@ function setOffset(t, { commit = true } = {}) {
   if (commit) editor.commit();
   const first = bt.syncPoints.length ? Math.min(...bt.syncPoints.map((p) => p.time)) - 0.05 : Infinity;
   bt.offset = Math.round(Math.min(first, t) * 1000) / 1000;
+  setByHand();
   songChanged({ render: false });
+}
+
+/** Move the whole tab by some beats, later or earlier in the recording. */
+function shiftBeats(beats) {
+  const bt = editor.song.backingTrack;
+  if (!bt) return;
+  editor.commit();
+  const [num, den] = timeline.measures[0].ts;
+  const by = beats * clickTicks(timeline, 0) * (den === 8 && num % 3 === 0 && num > 3 ? 3 : 1);
+  const at = (m) => map.tickToTime((m < timeline.measures.length ? timeline.measures[m].start : timeline.totalTicks) + by);
+  Object.assign(bt, { offset: at(0), syncPoints: bt.syncPoints.map((p) => ({ ...p, time: at(p.measure) })) });
+  setByHand();
+  songChanged({ render: false });
+  syncPanel.show(bt.offset);
+}
+
+/**
+ * A tempo typed for the recording. People who want to slow everything down can end up in this box as well,
+ * so when the recording clearly has another tempo, ask.
+ */
+async function typeTrackTempo(v) {
+  const bt = editor.song.backingTrack;
+  const heard = heardTempo();
+  // The box keeps what was typed while it has the focus, so it is told what came of it.
+  const show = () => ($('#in-sync-tempo').value = bpmText((editor.song.backingTrack || editor.song).tempo));
+  if (!bt || !Number.isFinite(v) || v < MIN_TEMPO || v > MAX_TEMPO) {
+    show();
+    return;
+  }
+  if (!heard || Math.abs(v / heard - 1) < 0.015) {
+    applyTrackTempo(v);
+    show();
+    return;
+  }
+  $('#tempo-what').textContent = `TabLab hears ${bpmText(heard)} BPM in ${bt.fileName}. To play at ${bpmText(v)} BPM, change the tempo of your song: the recording ${v < heard ? 'slows down' : 'speeds up'} with it and stays in time.`;
+  $('#tempo-song').textContent = `Play at ${bpmText(v)} BPM`;
+  $('#tempo-track').textContent = `It was recorded at ${bpmText(v)}`;
+  const dlg = $('#dlg-tempo');
+  dlg.returnValue = '';
+  dlg.showModal();
+  const answer = await new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue), { once: true }));
+  if (answer === 'song') applyTempo(v);
+  else if (answer === 'track') applyTrackTempo(v);
+  show();
 }
 
 function initSyncPanel() {
@@ -1517,6 +1726,7 @@ function initSyncPanel() {
         pendingDragCommit = false;
       }
       ensureBacking().offset = t;
+      setByHand();
       songChanged({ save: final, render: false });
     },
     onPin: (m, t, final) => {
@@ -1529,13 +1739,15 @@ function initSyncPanel() {
       pts.push({ measure: m, time: t });
       pts.sort((a, b) => a.measure - b.measure);
       bt.syncPoints = pts;
+      setByHand();
       songChanged({ save: final, render: false });
-      if (final) toast(`Bar ${m + 1} is pinned to ${t.toFixed(2)} s. Double click its line to unpin it.`, 3500);
+      if (final) toast(`${m < timeline.measures.length ? `Bar ${m + 1}` : 'The end'} is pinned to ${t.toFixed(2)} s. Double click its line to unpin it.`, 3500);
     },
     onUnpin: (m) => {
       editor.commit();
       const bt = ensureBacking();
       bt.syncPoints = bt.syncPoints.filter((p) => p.measure !== m);
+      setByHand();
       songChanged({ render: false });
     },
     onSeek: (t) => {
@@ -1568,26 +1780,11 @@ function initSyncPanel() {
     updateSyncUI();
     toast('Backing track removed. Undo brings back its sync settings.');
   });
-  $('#btn-detect').addEventListener('click', () => {
-    toast('Listening for the beat…', 10000);
-    setTimeout(() => {
-      const res = engine.detectSync();
-      if (!res) {
-        toast('No steady beat found. Use Tap tempo, then drag the bar 1 line onto the first beat.', 6000);
-        return;
-      }
-      editor.commit();
-      const bt = ensureBacking();
-      bt.offset = res.offset;
-      bt.syncPoints = [];
-      // A new track starts at its own speed, so the song tempo moves with it.
-      const bpm = Math.round(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, res.bpm)) * 100) / 100;
-      if (Math.abs(editor.song.tempo - bt.tempo) < 0.005) editor.song.tempo = bpm;
-      bt.tempo = bpm;
-      songChanged();
-      syncPanel.show(res.offset);
-      toast(`Track tempo ${res.bpm} BPM, bar 1 at ${res.offset.toFixed(2)} s. Press play to check. If it feels twice too fast or slow, use ÷2 or ×2.`, 7000);
-    }, 30);
+  $('#btn-detect').addEventListener('click', async () => {
+    ensureBacking();
+    toast(`Listening to ${editor.song.backingTrack.fileName}…`, 30000);
+    const heard = await listenToTrack({ commit: true });
+    if (engine.track && editor.song.backingTrack && editor.song.backingTrack.tempoFrom !== 'hand') toast(describeHeard(heard), 8000);
   });
   $('#btn-tap').addEventListener('click', () => {
     const now = performance.now();
@@ -1605,11 +1802,20 @@ function initSyncPanel() {
     for (let i = 1; i < tap.times.length; i++) iv.push(tap.times[i] - tap.times[i - 1]);
     iv.sort((a, b) => a - b);
     const med = iv[Math.floor(iv.length / 2)];
-    const bpm = Math.round((60000 / med) * 10) / 10;
-    if (editor.song.backingTrack) applyTrackTempo(bpm, { commit: !tap.committed });
-    else applyTempo(bpm, { commit: !tap.committed });
+    let bpm = Math.round((60000 / med) * 10) / 10;
+    if (editor.song.backingTrack) {
+      // Taps follow the recording as it plays, which may be slower or faster than it was recorded.
+      if (engine.isPlaying()) bpm /= engine.rate;
+      // Nobody taps exactly: the tempo that was heard is the better number when the taps come close to it.
+      const heard = heardTempo();
+      const near = [1, 1 / 2, 2].map((k) => heard * k).find((x) => Math.abs(bpm / x - 1) < 0.04);
+      applyTrackTempo(near || bpm, { commit: !tap.committed });
+      toast(`Recorded at ${bpmText(editor.song.backingTrack.tempo)} BPM`, 1200);
+    } else {
+      applyTempo(bpm, { commit: !tap.committed });
+      toast(`Tempo ${bpm} BPM`, 1200);
+    }
     tap.committed = true;
-    toast(`${editor.song.backingTrack ? 'Track tempo' : 'Tempo'} ${bpm} BPM`, 1200);
   });
   $('#btn-set-start').addEventListener('click', () => {
     const pos = engine.isPlaying() ? engine.position() : null;
@@ -1628,7 +1834,8 @@ function initSyncPanel() {
   for (const b of $$('#sync-panel [data-nudge]')) {
     b.addEventListener('click', () => setOffset((editor.song.backingTrack ? editor.song.backingTrack.offset : 0) + Number(b.dataset.nudge)));
   }
-  $('#in-sync-tempo').addEventListener('change', (e) => applyTrackTempo(Number(e.target.value)));
+  for (const b of $$('#sync-panel [data-beats]')) b.addEventListener('click', () => shiftBeats(Number(b.dataset.beats)));
+  $('#in-sync-tempo').addEventListener('change', (e) => typeTrackTempo(e.target.value === '' ? NaN : Number(e.target.value)));
   $('#btn-half').addEventListener('click', () => editor.song.backingTrack && applyTrackTempo(editor.song.backingTrack.tempo / 2));
   $('#btn-double').addEventListener('click', () => editor.song.backingTrack && applyTrackTempo(editor.song.backingTrack.tempo * 2));
   $('#btn-match-track').addEventListener('click', () => editor.song.backingTrack && applyTempo(editor.song.backingTrack.tempo));
@@ -2048,6 +2255,9 @@ window.tablab = {
   toggleSyncPanel,
   get syncPanel() {
     return syncPanel;
+  },
+  get listening() {
+    return !!listening;
   },
   ready: null,
 };

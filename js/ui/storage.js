@@ -108,12 +108,17 @@ function tx(mode, fn) {
   );
 }
 
-export function saveTrack(songId, blob, name) {
-  return tx('readwrite', (s) => s.put({ blob, name, type: blob.type, saved: Date.now() }, songId));
+/** Keep the audio as plain bytes: Safari cannot keep a Blob in a private window. */
+export async function saveTrack(songId, blob, name) {
+  const bytes = await blob.arrayBuffer();
+  return tx('readwrite', (s) => s.put({ bytes, name, type: blob.type, saved: Date.now() }, songId));
 }
 
-export function loadTrack(songId) {
-  return tx('readonly', (s) => s.get(songId));
+/** The audio of a song as { blob, name }, or undefined. */
+export async function loadTrack(songId) {
+  const rec = await tx('readonly', (s) => s.get(songId));
+  if (!rec) return undefined;
+  return { name: rec.name, blob: rec.blob || new Blob([rec.bytes], { type: rec.type }) }; // older versions kept the Blob
 }
 
 export function deleteTrack(songId) {

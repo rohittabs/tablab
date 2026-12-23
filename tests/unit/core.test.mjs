@@ -214,8 +214,36 @@ test('a backing track saved without its own tempo plays at the song tempo, as it
   assert.equal(normalizeSong(raw).backingTrack.tempo, 88);
   raw.backingTrack.tempo = 'fast';
   assert.equal(normalizeSong(raw).backingTrack.tempo, 88);
-  raw.backingTrack.tempo = 120.456;
-  assert.equal(normalizeSong(raw).backingTrack.tempo, 120.46);
+  raw.backingTrack.tempo = 120.45678;
+  assert.equal(normalizeSong(raw).backingTrack.tempo, 120.4568, 'exact enough to stay in time for an hour');
+});
+
+test('a song says how the tempo of its backing track is known', () => {
+  const raw = JSON.parse(JSON.stringify(createSong({ tempo: 60 })));
+  raw.backingTrack = { fileName: 'a.mp3', offset: 0.5, tempo: 90, volume: 0.8, syncPoints: [] };
+  assert.equal('tempoFrom' in normalizeSong(raw).backingTrack, false, 'nobody has checked it yet');
+  for (const from of ['audio', 'guess', 'file', 'hand', 'song']) {
+    raw.backingTrack.tempoFrom = from;
+    assert.equal(normalizeSong(raw).backingTrack.tempoFrom, from);
+  }
+  raw.backingTrack.tempoFrom = 'elsewhere';
+  assert.equal('tempoFrom' in normalizeSong(raw).backingTrack, false);
+  raw.backingTrack.tempoFrom = 'audio';
+  delete raw.backingTrack.tempo;
+  assert.equal('tempoFrom' in normalizeSong(raw).backingTrack, false, 'there is no tempo to know');
+});
+
+test('the end of the song can be pinned', () => {
+  const raw = JSON.parse(JSON.stringify(createSong({ measures: 4, tempo: 120 })));
+  raw.backingTrack = { fileName: 'a.mp3', offset: 1, tempo: 120, volume: 1, syncPoints: [{ measure: 5, time: 20 }, { measure: 4, time: 10 }, { measure: 2, time: 5 }] };
+  const s = normalizeSong(raw);
+  assert.deepEqual(s.backingTrack.syncPoints, [{ measure: 2, time: 5 }, { measure: 4, time: 10 }], 'bar 6 does not exist');
+  const tl = buildTimeline(s);
+  const map = new SyncMap(s, tl);
+  assert.equal(map.tickToTime(tl.measures[2].start), 5);
+  assert.equal(map.tickToTime(tl.measures[3].start), 7.5);
+  assert.equal(map.tickToTime(tl.totalTicks), 10);
+  assert.equal(map.timeToTick(10), tl.totalTicks);
 });
 
 test('the backing track follows the song tempo', () => {

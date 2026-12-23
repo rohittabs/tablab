@@ -5,9 +5,9 @@
 // as long as it was. What cannot be kept is counted in `lost` and told to the person.
 
 import { MAX_BEND, applyBend } from './bends.js';
-import { DURATIONS, WHOLE } from './constants.js';
+import { DURATIONS, MAX_TEMPO, MIN_TEMPO, TPQ, WHOLE } from './constants.js';
 import { FORMAT, VERSION, beatTicks, fitDuration, normalizeSong, tsTicks, uid } from './model.js';
-import { connectedNote } from './timing.js';
+import { buildTimeline, connectedNote } from './timing.js';
 
 const LENGTHS = DURATIONS.flatMap((duration) => [
   { duration, dotted: true, triplet: false },
@@ -277,8 +277,8 @@ export function songFromTrack(score, track, { order, sync = null, title }) {
   for (let i = measures.length - 1; i > 0; i--) {
     if (String(measures[i].timeSignature) === String(measures[i - 1].timeSignature)) delete measures[i].timeSignature;
   }
-  const tempos = order.flatMap((i) => score.masterBars[i].tempoAutomations.map((a) => a.value));
-  if (tempos.some((t) => Math.abs(t - score.tempo) > 0.01)) lost.tempo = true;
+  const newTempo = order.findIndex((i) => score.masterBars[i].tempoAutomations.some((a) => Math.abs(a.value - score.tempo) > 0.01));
+  if (newTempo >= 0) lost.tempo = true;
   if (score.masterBars.some((b) => b.tripletFeel)) lost.swing = true;
   // A slide to a note that is not there any more (a grace note, say) would slide away instead.
   measures.forEach((measure, m) => measure.beats.forEach((beat, b) => {
@@ -308,7 +308,22 @@ export function songFromTrack(score, track, { order, sync = null, title }) {
     created: now,
     updated: now,
   });
+  if (song.backingTrack && song.backingTrack.syncPoints.length) {
+    song.backingTrack.tempo = recordedTempo(song, newTempo < 0 ? song.measures.length : newTempo);
+    song.backingTrack.tempoFrom = 'file';
+  }
   return { song, lost };
+}
+
+/** The tempo of the recording where the song has its own: up to the bar where the file changes it. */
+function recordedTempo(song, until) {
+  const timeline = buildTimeline(song);
+  const { offset, syncPoints } = song.backingTrack;
+  const last = syncPoints.filter((p) => p.measure <= until).pop();
+  if (!last || !(last.time > offset)) return song.tempo;
+  const tick = last.measure < timeline.measures.length ? timeline.measures[last.measure].start : timeline.totalTicks;
+  const tempo = (60 * tick) / TPQ / (last.time - offset);
+  return tempo >= MIN_TEMPO && tempo <= MAX_TEMPO ? tempo : song.tempo;
 }
 
 const LOST = {

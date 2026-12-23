@@ -485,13 +485,15 @@ export class Editor {
       s.backingTrack.syncPoints = s.backingTrack.syncPoints
         .filter((p) => p.measure < a || p.measure > b)
         .map((p) => (p.measure > b ? { ...p, measure: p.measure - n } : p))
-        .filter((p) => p.measure >= 1 && p.measure < s.measures.length);
+        .filter((p) => p.measure >= 1 && p.measure <= s.measures.length);
     }
   }
 
+  /** Bars were added at bar `from`: the pins from there on move with their bars. */
   _shiftSyncPoints(from, delta) {
     const bt = this.song.backingTrack;
-    if (!bt) return;
+    // A pin where the song ended is now where the bars added there start.
+    if (!bt || from + delta === this.song.measures.length) return;
     bt.syncPoints = bt.syncPoints.map((p) => (p.measure >= from ? { ...p, measure: p.measure + delta } : p));
   }
 
@@ -698,14 +700,10 @@ export class Editor {
         mm.beats.forEach(fitNotes);
         return mm;
       });
-      let at = c.m + 1;
-      if (isMeasureEmpty(this.measure())) {
-        at = c.m;
-        this.song.measures.splice(at, 1);
-        this._shiftSyncPoints(at + 1, -1);
-      }
-      this.song.measures.splice(at, 0, ...copies);
-      this._shiftSyncPoints(at, copies.length);
+      const replaced = isMeasureEmpty(this.measure()) ? 1 : 0;
+      const at = c.m + 1 - replaced;
+      this.song.measures.splice(at, replaced, ...copies);
+      this._shiftSyncPoints(at + replaced, copies.length - replaced);
       c.m = at;
       c.b = 0;
     } else {

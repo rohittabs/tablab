@@ -240,15 +240,19 @@ for (const look of ['stage', 'retro']) {
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.reload();
       await page.evaluate(() => window.tablab.ready);
-      await page.context().setOffline(true);
-      await choose(page, look);
-      await page.reload();
-      await page.evaluate(() => window.tablab.ready);
-      assert.equal((await root(page)).look, look);
-      assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')), 'the fonts are there too');
-      await page.keyboard.press('Space');
-      await playing(page);
-      assert.deepEqual(page.errors, []);
+      env.connect(false);
+      try {
+        await choose(page, look);
+        await page.reload();
+        await page.evaluate(() => window.tablab.ready);
+        assert.equal((await root(page)).look, look);
+        assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')), 'the fonts are there too');
+        await page.keyboard.press('Space');
+        await playing(page);
+        assert.deepEqual(page.errors, []);
+      } finally {
+        env.connect(true);
+      }
     });
   });
 }

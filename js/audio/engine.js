@@ -12,12 +12,14 @@
 //   they drift apart, so the recording stays the master clock.
 
 import { renderClick, renderDeadNote, renderPluck } from './pluck.js';
-import { computePeaks, detectTempoAndOffset, mixToMono } from './analysis.js';
+import { computePeaks, mixToMono } from './analysis.js';
+import { listenAway } from './ears.js';
 import { bendTimes } from '../core/bends.js';
 import { buildEvents, measureAtTick, soundingPitch } from '../core/timing.js';
 
 const LOOKAHEAD = 0.14; // seconds scheduled ahead
 const RESUME_WAIT_MS = 1500; // how long play() waits for the browser to switch the sound on
+const STRETCH_WAIT_MS = 8000; // how long loading waits for the audio thread to take a recording
 // The most memory a recording may take in the stretch node: past this it is stretched in mono, and
 // past that again it is left to the <audio> element.
 const MAX_EXACT_BYTES = 256 * 1024 * 1024;
@@ -49,6 +51,9 @@ const IS_CHROMIUM = (() => {
     return false;
   }
 })();
+
+/** Safari, and every browser on an iPhone or iPad. */
+const IS_SAFARI = !!globalThis.navigator && /^Apple/.test(globalThis.navigator.vendor || '');
 
 /** Extra media offset at a playback rate, for the browser running this page. */
 export function stretchOffset(rate, chromium = IS_CHROMIUM) {
@@ -151,7 +156,8 @@ export class AudioEngine extends EventTarget {
       this._applyVolumes();
       if (this.media && !this.mediaNode) this._routeMedia();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    // Now, while the browser handles the tap or key that is asking: later it may not let the sound start.
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
@@ -417,15 +423,21 @@ export class AudioEngine extends EventTarget {
   audibleTime() {
     const ctx = this.ctx;
     if (!ctx) return 0;
+    const now = ctx.currentTime;
+    const latency = ctx.outputLatency || ctx.baseLatency || 0;
     // The output timestamp keeps counting while the sound is switched off: then nothing is heard,
     // and the clock stands where it stopped.
     if (ctx.getOutputTimestamp && ctx.state === 'running') {
       const ts = ctx.getOutputTimestamp();
       if (ts && ts.contextTime > 0 && ts.performanceTime > 0) {
-        return ts.contextTime + Math.max(0, performance.now() - ts.performanceTime) / 1000;
+        let heard = ts.contextTime + Math.max(0, performance.now() - ts.performanceTime) / 1000;
+        // Safari's timestamp is of the sound being made, which is heard one output latency later.
+        if (IS_SAFARI) heard = Math.min(heard, now) - latency;
+        // Some versions of Safari mix up the units of the timestamp. No output is a second behind.
+        if (Math.abs(now - heard) < 1) return heard;
       }
     }
-    return ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+    return now - latency;
   }
 
   /**
@@ -833,10 +845,15 @@ export class AudioEngine extends EventTarget {
     this._applyVolumes();
   }
 
-  /** Load an audio file (File or Blob). Resolves to { name, duration, peaks }. */
+  /**
+   * Load an audio file (File or Blob). Resolves to the track: { name, duration, peaks, mono, monoRate },
+   * or to null when another one was loaded, or this one removed, before it was ready.
+   */
   async loadTrack(blob, name) {
     this.ensureContext();
     this.unloadTrack();
+    const load = {};
+    this._load = load;
     const url = URL.createObjectURL(blob);
     const media = new Audio();
     media.preload = 'auto';
@@ -844,63 +861,63 @@ export class AudioEngine extends EventTarget {
     if ('preservesPitch' in media) media.preservesPitch = true;
     if ('webkitPreservesPitch' in media) media.webkitPreservesPitch = true;
     if ('mozPreservesPitch' in media) media.mozPreservesPitch = true;
-    media.src = url;
-    await new Promise((resolve, reject) => {
-      const ok = () => {
-        cleanup();
-        resolve();
-      };
-      const bad = () => {
-        cleanup();
-        reject(new Error('This audio file cannot be played by your browser. Try MP3, M4A, WAV or OGG.'));
-      };
-      const cleanup = () => {
-        media.removeEventListener('loadedmetadata', ok);
-        media.removeEventListener('error', bad);
-      };
-      media.addEventListener('loadedmetadata', ok);
-      media.addEventListener('error', bad);
+    const playable = new Promise((resolve) => {
+      media.addEventListener('loadedmetadata', () => resolve(true), { once: true });
+      media.addEventListener('error', () => resolve(false), { once: true });
     });
+    media.src = url;
     this.media = media;
     this.mediaUrl = url;
     this._routeMedia();
     media.playbackRate = this.rate;
-    let peaks = null;
-    let mono22k = null;
-    let duration = media.duration;
+    let audio = null;
     try {
       const data = await blob.arrayBuffer();
-      const audio = await new Promise((resolve, reject) => {
+      audio = await new Promise((resolve, reject) => {
         const p = this.ctx.decodeAudioData(data, resolve, reject);
         if (p && p.then) p.then(resolve, reject);
       });
-      const channels = [];
-      for (let c = 0; c < audio.numberOfChannels; c++) channels.push(audio.getChannelData(c));
-      const mono = mixToMono(channels);
-      peaks = computePeaks(mono, audio.sampleRate, 200);
-      // Keep a 22 kHz copy for tempo detection.
-      const factor = Math.max(1, Math.round(audio.sampleRate / 22050));
-      mono22k = new Float32Array(Math.floor(mono.length / factor));
-      for (let i = 0; i < mono22k.length; i++) {
-        let s = 0;
-        for (let k = 0; k < factor; k++) s += mono[i * factor + k];
-        mono22k[i] = s / factor;
-      }
-      const track = { name, duration: Number.isFinite(duration) ? duration : audio.duration, peaks, mono: mono22k, monoRate: audio.sampleRate / factor };
-      try {
-        this.exact = await this._loadStretch(audio);
-      } catch (e) {
-        this.exact = false; // the <audio> element plays it
-      }
-      this.track = track;
     } catch (e) {
-      this.track = { name, duration, peaks: null, mono: null, monoRate: 0 };
+      /* the <audio> element may still be able to play it */
     }
+    if (this._load !== load) return null;
+    if (!audio) {
+      const ok = await playable;
+      if (this._load !== load) return null;
+      if (!ok) {
+        this.unloadTrack();
+        throw new Error('This audio file cannot be played by your browser. Try MP3, M4A, WAV or OGG.');
+      }
+      this.track = { name, duration: media.duration, peaks: null, mono: null, monoRate: 0 };
+      this._applyVolumes();
+      return this.track;
+    }
+    const channels = [];
+    for (let c = 0; c < audio.numberOfChannels; c++) channels.push(audio.getChannelData(c));
+    const mono = mixToMono(channels);
+    // A 22 kHz copy to listen to (see listen()).
+    const factor = Math.max(1, Math.round(audio.sampleRate / 22050));
+    const mono22k = new Float32Array(Math.floor(mono.length / factor));
+    for (let i = 0; i < mono22k.length; i++) {
+      let s = 0;
+      for (let k = 0; k < factor; k++) s += mono[i * factor + k];
+      mono22k[i] = s / factor;
+    }
+    const track = { name, duration: audio.duration, peaks: computePeaks(mono, audio.sampleRate, 200), mono: mono22k, monoRate: audio.sampleRate / factor };
+    let timer;
+    const late = new Promise((resolve) => (timer = setTimeout(() => resolve(false), STRETCH_WAIT_MS)));
+    const exact = await Promise.race([this._loadStretch(audio).catch(() => false), late]); // if not, the <audio> element plays it
+    clearTimeout(timer);
+    if (this._load !== load) return null;
+    this.exact = exact;
+    this.track = track;
     this._applyVolumes();
-    return this.track;
+    this._followAnchors(); // the music may be playing already
+    return track;
   }
 
   unloadTrack() {
+    this._load = null;
     if (this.state !== 'stopped') this.stop();
     if (this.exact) this.stretch.dropBuffers();
     this.exact = false;
@@ -992,10 +1009,13 @@ export class AudioEngine extends EventTarget {
     return { playing: !media.paused, heard: media.currentTime - this._latency(), rate: media.playbackRate, exact: false };
   }
 
-  /** Suggest tempo and bar 1 position for the loaded track. */
-  detectSync() {
+  /**
+   * Listen to the loaded recording, to find its own tempo and where the song is in it. Resolves to what
+   * listen() in listen.js returns: null when there is no steady beat, or the recording could not be decoded.
+   */
+  async listen(song, options) {
     if (!this.track || !this.track.mono) return null;
-    return detectTempoAndOffset(this.track.mono, this.track.monoRate);
+    return listenAway(this.track.mono, this.track.monoRate, song, options);
   }
 
   /** Play just the backing track from a time (for checking sync in the waveform panel). */
