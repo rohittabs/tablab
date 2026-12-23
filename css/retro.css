@@ -4,7 +4,7 @@
 html[data-look="retro"] { background: var(--floor); }
 [data-look="retro"] body {
   display: grid;
-  grid-template: "top board" auto "tools board" auto "view board" minmax(0, 1fr) "sync board" auto "player board" auto / minmax(0, 1fr) clamp(330px, 32vw, 520px);
+  grid-template: "top board" auto "tools board" auto "view board" minmax(0, 1fr) "sync board" auto "loop board" auto "player board" auto / minmax(0, 1fr) clamp(330px, 32vw, 520px);
   column-gap: 30px;
   padding: max(34px, env(safe-area-inset-top)) max(40px, env(safe-area-inset-right)) max(42px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
   background: none;
@@ -13,7 +13,7 @@ html[data-look="retro"] { background: var(--floor); }
   font-weight: 600;
   line-height: 1.25;
 }
-[data-look="retro"][data-view="write"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "player" auto / minmax(0, 1fr); }
+[data-look="retro"][data-view="write"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "loop" auto "player" auto / minmax(0, 1fr); }
 [data-look="retro"] :focus-visible { outline-width: 3px; outline-offset: 3px; }
 
 /* Every box is lit by one lamp, high on the left. The case of the screen is drawn behind its parts. */
@@ -46,7 +46,6 @@ html[data-look="retro"] { background: var(--floor); }
 [data-look="retro"] .tb .lbl { display: inline; }
 [data-look="retro"] #btn-help::after { content: "Help"; }
 [data-look="retro"] #btn-rewind::after { content: "Start"; }
-[data-look="retro"] #btn-mixer::after { content: "Volume"; }
 @media (hover: hover) {
   [data-look="retro"] :is(.tb, .pbtn):hover > .ic, [data-look="retro"] :is(.step, .tool, .keys button):hover { filter: brightness(1.05); }
   .pedal:hover { filter: brightness(1.06); }
@@ -66,10 +65,10 @@ html[data-look="retro"] { background: var(--floor); }
 [data-look="retro"] .song-chip { grid-column: 1; justify-self: start; max-width: 100%; min-height: 24px; border: 0; padding: 0 13px; background: none; color: var(--muted); font-size: 16px; }
 [data-look="retro"] .song-chip:hover { color: var(--ink); text-decoration: underline; }
 [data-look="retro"] .top-actions { gap: 6px; }
-[data-look="retro"] :is(#btn-theme, #btn-library, .top-actions .sep) { display: none; }
+[data-look="retro"] :is(#btn-theme, #btn-setlist, .top-actions .sep) { display: none; }
 [data-look="retro"] .menu { border: 0; border-radius: 14px; padding: 9px; background: var(--surface); box-shadow: 0 0 0 1px rgb(60 50 40 / 45%), 0 14px 34px rgb(0 0 0 / 45%); }
 [data-look="retro"] .menu > button { min-height: 44px; font-size: 18px; }
-[data-look="retro"] .mixer { right: auto; left: 50%; min-width: 290px; transform: translateX(-50%); }
+[data-look="retro"] .mixer { right: auto; left: 50%; transform: translateX(-50%); }
 [data-look="retro"] .mixer label { min-height: 40px; font-size: 17px; }
 
 /* ------------------------------------------------------------------ the screen */
@@ -130,6 +129,15 @@ html[data-look="retro"] { background: var(--floor); }
 [data-look="retro"] .btn.ghost { background: none; box-shadow: none; }
 [data-look="retro"] :is(.sync-row.small, .hint, .sync-panel .field) { font-size: 16px; }
 
+/* ------------------------------------------------------------------ loop */
+[data-look="retro"] .loop-panel { grid-area: loop; padding: 14px 28px 0 30px; background: none; border: 0; }
+[data-look="retro"] .loop-name { font-size: 18px; }
+[data-look="retro"] .loop-panel .field { color: var(--ink); font-size: 17px; }
+[data-look="retro"] .loop-panel select { min-height: 38px; font-size: 17px; }
+[data-look="retro"] .loop-picks { gap: 8px; }
+[data-look="retro"] .loop-picks .btn[aria-pressed="true"] { background: #14706f; color: #fff; box-shadow: var(--down); }
+[data-look="retro"] .loop-picks [aria-pressed="true"] .nr { color: inherit; }
+
 /* ------------------------------------------------------------------ the pedals */
 .board { grid-area: board; display: grid; gap: 30px 26px; grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
 [data-view="write"] .board { display: none; }
@@ -156,13 +164,13 @@ html[data-look="retro"] { background: var(--floor); }
 .hit .dome b { transform: scale(.955); }
 
 [data-pedal="slow"] { --c: #14807f; }
-[data-pedal="again"] { --c: #f0ad1b; --ink: var(--brown); }
+[data-pedal="loop"] { --c: #f0ad1b; --ink: var(--brown); }
 [data-pedal="tick"] { --c: #f08da0; --ink: var(--brown); }
-[data-pedal="songs"] { --c: #2f7a45; }
+[data-pedal="open"] { --c: #2f7a45; }
 [data-pedal="write"] { --c: #2a56b0; }
 .lamp { fill: #8f1a14; }
 .lamp.on { fill: #ff5a35; }
-[data-pedal="again"] .dots { right: auto; left: 50%; top: 29cqh; bottom: auto; transform: translate(-50%, -50%); }
+[data-pedal="loop"] .dots { right: auto; left: 50%; top: 29cqh; bottom: auto; transform: translate(-50%, -50%); }
 .knob { position: absolute; z-index: 3; left: 46%; top: 44%; height: 74%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none; background: repeating-conic-gradient(#3b1409 0 5deg, #8a4a24 5deg 10deg); box-shadow: 0 0 0 1px rgb(0 0 0 / 50%), 4px 8px 10px rgb(0 0 0 / 50%); }
 .knob:active { cursor: grabbing; }
 .knob svg { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: 50%; }
@@ -174,8 +182,8 @@ html[data-look="retro"] { background: var(--floor); }
   .sw { left: auto; right: 6cqw; margin: 0; width: 36cqh; height: 36cqh; bottom: 11cqh; }
   .pedal > .led { left: auto; right: calc(6cqw + 47px); bottom: auto; top: calc(10cqh + 7px); }
   .dots { right: 6cqw; bottom: auto; top: 10cqh; width: 40px; height: 26px; }
-  [data-pedal="again"] > .led { right: calc(6cqw + 14px); }
-  [data-pedal="again"] .dots { left: calc(5cqw + min(47cqw, 80cqh) * .522); top: calc(8cqh + min(47cqw, 80cqh) * .426); width: 32px; height: 21px; }
+  [data-pedal="loop"] > .led { right: calc(6cqw + 14px); }
+  [data-pedal="loop"] .dots { left: calc(5cqw + min(47cqw, 80cqh) * .522); top: calc(8cqh + min(47cqw, 80cqh) * .426); width: 32px; height: 21px; }
 }
 
 /* ------------------------------------------------------------------ windows, messages, number pad */
@@ -208,12 +216,21 @@ html[data-look="retro"] { background: var(--floor); }
   .board { gap: 24px 20px; }
 }
 /* The title is on the screen as well, so its strip is the first thing to go. */
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   [data-look="retro"][data-view="show"] :is(.song-title, .song-chip) { display: none; }
   [data-look="retro"][data-view="show"] .tb.song-mini { display: inline-flex; }
   [data-look="retro"][data-view="show"] .song-head { margin-left: auto; flex: none; }
+}
+@media (max-width: 1100px) {
   [data-look="retro"][data-view="write"] .position { display: none; }
   [data-look="retro"] .views { margin-left: auto; }
+}
+/* Next to the pedals: one of them opens songs too, and the screen shows where you are. */
+@media (min-width: 931px) and (max-width: 1060px) and (min-aspect-ratio: 1/1) {
+  [data-look="retro"][data-view="show"] #btn-library { display: none; }
+}
+@media (min-width: 931px) and (max-width: 1000px) and (min-aspect-ratio: 1/1) {
+  [data-look="retro"][data-view="show"] :is(#btn-view, .position) { display: none; }
 }
 @media (max-width: 900px) {
   [data-look="retro"] .tb.song-mini { grid-area: 1 / 2; }
@@ -223,10 +240,15 @@ html[data-look="retro"] { background: var(--floor); }
   [data-look="retro"] .views { order: 1; }
   [data-look="retro"][data-view="write"] .player > :is(.tempo, .tempo ~ .pgroup:not(.views)) { order: 3; }
 }
-/* Upright: the pedals are in front of the screen. */
-@media (max-aspect-ratio: 1/1), (max-width: 760px) and (min-height: 481px) {
-  [data-look="retro"][data-view="show"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "player" auto "board" 42% / minmax(0, 1fr); }
+/* Upright, or not wide enough for both: the pedals are in front of the screen. */
+@media (max-aspect-ratio: 1/1), (max-width: 930px) and (min-height: 481px) {
+  [data-look="retro"][data-view="show"] body { grid-template: "top" auto "tools" auto "view" minmax(0, 1fr) "sync" auto "loop" auto "player" auto "board" 42% / minmax(0, 1fr); }
   .board { margin-top: 30px; grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+}
+/* A low window: one row of pedals, or there would be no screen left. */
+@media (min-width: 701px) and (max-width: 930px) and (min-height: 481px) and (max-height: 620px) {
+  [data-look="retro"][data-view="show"] body { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto 31%; }
+  .board { margin-top: 26px; grid-template: minmax(0, 1fr) / repeat(6, minmax(0, 1fr)); gap: 14px; }
 }
 /* Phones, both ways up: smaller keys without names, and the backing track takes the place of the pedals. */
 @media (max-width: 700px), (max-height: 480px) {
@@ -235,11 +257,13 @@ html[data-look="retro"] { background: var(--floor); }
   [data-look="retro"] #show canvas { --in: 5px; }
   [data-look="retro"] .topbar { gap: 6px; padding: 7px 12px 6px 14px; }
   [data-look="retro"] .wordmark { font-size: 22px; }
-  [data-look="retro"] :is(.tb .lbl, .pbtn:not(#btn-countin) > :not(.ic), #btn-new, #btn-save, .song-chip, .position) { display: none; }
-  [data-look="retro"] :is(#btn-help, #btn-rewind, #btn-mixer)::after { content: none; }
+  [data-look="retro"] :is(.tb .lbl, .pbtn:not(#btn-countin) > :not(.ic), #btn-new, #btn-library, #btn-save, .song-chip, .position) { display: none; }
+  [data-look="retro"] #btn-setlist { display: inline-flex; }
+  [data-look="retro"] :is(#btn-help, #btn-rewind)::after { content: none; }
   [data-look="retro"] :is(.tb, .pbtn, .top-actions .tb) { min-width: 44px; padding: 4px 0; justify-content: center; align-items: center; }
   [data-look="retro"] :is(.tb, .pbtn) > .ic { width: 38px; height: 34px; border-radius: 9px; }
   [data-look="retro"] .top-actions, [data-look="retro"] .pgroup, [data-look="retro"] .pgroup.tempo { gap: 2px; }
+  [data-look="retro"] .loop-panel { padding: 7px 14px 0; }
   [data-look="retro"] .player { gap: 4px 2px; padding: 6px 12px 7px; }
   [data-look="retro"] #btn-countin { position: relative; }
   [data-look="retro"] #btn-countin > .ic { align-items: flex-start; }
@@ -268,10 +292,7 @@ html[data-look="retro"] { background: var(--floor); }
   [data-look="retro"] .song-title { height: 34px; padding: 0 9px; font-size: 19px; }
 }
 @media (max-width: 500px) and (min-height: 481px) {
-  [data-look="retro"] .player { position: relative; }
-  [data-look="retro"] .player .menu-wrap { position: static; }
-  [data-look="retro"] .mixer { left: 12px; right: 12px; min-width: 0; transform: none; }
-  [data-look="retro"][data-view="show"] body { grid-template-rows: auto auto minmax(0, 1fr) auto auto 52%; }
+  [data-look="retro"][data-view="show"] body { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto 52%; }
   .board { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
   [data-look="retro"][data-view="write"] .player { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px 0; padding-inline: clamp(4px, 3vw, 12px); }
   [data-look="retro"][data-view="write"] .player::after { display: none; }
@@ -286,6 +307,12 @@ html[data-look="retro"] { background: var(--floor); }
   [data-look="retro"][data-view="write"] .player :is(#in-tempo, .speed output) { width: min(52px, 100% - 4px); }
   [data-look="retro"][data-view="write"] .player .step { grid-column: span 3; align-self: center; justify-self: center; }
   [data-look="retro"] #btn-setlist { grid-column: 19 / span 3; }
+}
+@media (max-width: 500px) and (min-height: 481px) and (max-height: 760px) {
+  [data-look="retro"][data-view="show"] body.loop-on { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto 44%; } /* the screen keeps its size */
+}
+@media (max-width: 500px) and (min-height: 481px) and (max-height: 600px) {
+  [data-look="retro"][data-view="show"] body.loop-on { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto 36%; }
 }
 @media (max-width: 374px) {
   [data-look="retro"] .topbar { gap: 2px; padding-inline: 12px 8px; }
@@ -340,7 +367,7 @@ html[data-look="retro"] { background: var(--floor); }
 .hello .pedal:nth-child(4) { animation-delay: .5s; }
 .hello .pedal:nth-child(5) { animation-delay: .6s; }
 .hello .pedal:nth-child(6) { animation-delay: .7s; }
-body.hello::before, .hello > :is(.topbar, .toolbar, .view, .player, .sync-panel) { animation: land-flat .46s cubic-bezier(.3, .1, .3, 1) backwards; }
+body.hello::before, .hello > :is(.topbar, .toolbar, .view, .player, .sync-panel, .loop-panel) { animation: land-flat .46s cubic-bezier(.3, .1, .3, 1) backwards; }
 .hello .floor svg { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .hello *, body.hello::before { animation: none !important; }

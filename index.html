@@ -182,12 +182,21 @@
     <p class="hint" id="sync-hint">Load an MP3, M4A, WAV or OGG file. TabLab listens to it, finds its tempo and lines it up with your tab. Then change the tempo of your song as you like: the recording follows it, and its pitch stays the same. If a bar is off, drag its line onto its beat to pin it.</p>
   </section>
 
+  <section id="loop-panel" class="loop-panel" aria-label="Loop" hidden>
+    <div class="loop-bars">
+      <span class="loop-name"><span class="ic" data-icon="loop"></span><span class="lbl">Loop</span></span>
+      <label class="field"><span>From<span class="lbl"> bar</span></span> <select id="loop-from"></select></label>
+      <label class="field"><span>to<span class="lbl"> bar</span></span> <select id="loop-to"></select></label>
+    </div>
+    <div id="loop-picks" class="loop-picks" role="group" aria-label="What to loop"></div>
+    <button id="loop-off" class="btn" type="button" aria-label="Loop off" title="Stop looping (L)"><span class="ic" data-icon="close"></span><span class="lbl">Loop off</span></button>
+  </section>
+
   <footer class="player" aria-label="Player">
-    <button id="loop-chip" class="loop-chip" type="button" title="Choose the bars to loop (Shift+L)" hidden><span class="ic" data-icon="loop"></span><span id="loop-chip-text">Looping bar 1</span><span class="change">Change</span></button>
     <div class="pgroup">
       <button id="btn-rewind" class="pbtn" type="button" aria-label="Back to the start" title="Back to the start (Ctrl+Home)"><span class="ic" data-icon="rewind"></span></button>
       <button id="btn-play" class="pbtn play" type="button" aria-label="Play" title="Play or pause (Space)"><span class="ic" data-icon="play"></span><span class="word">Play</span></button>
-      <button id="btn-loop" class="pbtn toggle" type="button" aria-pressed="false" title="Loop the selection or the current bar (L). Shift+L chooses the bars."><span class="ic" data-icon="loop"></span><span class="word">Again!</span></button>
+      <button id="btn-loop" class="pbtn toggle wide" type="button" aria-pressed="false" title="Play some bars again and again (L)"><span class="ic" data-icon="loop"></span><span class="word">Loop</span></button>
     </div>
     <div class="pgroup">
       <button id="btn-countin" class="pbtn toggle wide" type="button" aria-pressed="false" title="Count-in before playing (C)"><span class="ic" data-icon="countin"></span><span id="countin-label">Off</span></button>
@@ -209,8 +218,9 @@
     <div class="pgroup">
       <button id="btn-track" class="pbtn toggle wide" type="button" aria-pressed="false" title="Backing track"><span class="ic" data-icon="wave"></span><span class="lbl">Backing track</span></button>
       <div class="menu-wrap">
-        <button id="btn-mixer" class="pbtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Volumes" title="Volumes"><span class="ic" data-icon="volume"></span></button>
+        <button id="btn-mixer" class="pbtn wide" type="button" aria-haspopup="true" aria-expanded="false" title="Choose the sound of the strings, and the volumes"><span class="ic" data-icon="volume"></span><span id="sound-name" class="name">Acoustic</span></button>
         <div id="mixer" class="menu mixer" hidden>
+          <fieldset class="shades sounds"><legend>Sound of the strings</legend><div class="shade-list" id="sound-list"></div></fieldset>
           <label>Tab sound <input id="vol-synth" type="range" min="0" max="1.2" step="0.01" value="0.8"></label>
           <label>Metronome <input id="vol-click" type="range" min="0" max="1.2" step="0.01" value="0.7"></label>
           <label>Backing track <input id="vol-track2" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
@@ -220,7 +230,7 @@
     </div>
     <div class="position" id="position" aria-live="off">Bar 1 · Beat 1</div>
     <div class="pgroup views">
-      <button id="btn-setlist" class="pbtn" type="button" title="Open a song (Ctrl+O)"><span class="ic" data-icon="folder"></span><span class="word">Set list</span></button>
+      <button id="btn-setlist" class="pbtn" type="button" title="Open a song (Ctrl+O)"><span class="ic" data-icon="folder"></span><span class="word">Open</span></button>
       <button id="btn-write" class="pbtn" type="button" title="Change between writing and playing (W)"><span class="ic" data-icon="pencil"></span><span class="word">Write</span></button>
     </div>
   </footer>
@@ -267,7 +277,8 @@
         <label>Time signature
           <span class="ts-pick"><select name="tsNum"></select> / <select name="tsDen"></select></span>
         </label>
-        <label class="full">Key signature <select name="key"></select></label>
+        <label>Sound <select name="sound"></select></label>
+        <label>Key signature <select name="key"></select></label>
         <p class="warn" id="song-warn" hidden></p>
       </div>
       <footer>
@@ -319,22 +330,6 @@
         <button class="btn ghost" value="cancel" type="submit">Cancel</button>
         <button class="btn ghost" id="tempo-track" value="track" type="submit"></button>
         <button class="btn primary" id="tempo-song" value="song" type="submit" autofocus></button>
-      </footer>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-loop" class="dialog small" aria-labelledby="loop-title">
-    <form method="dialog" id="form-loop">
-      <header><h2 id="loop-title">Loop bars</h2></header>
-      <p class="muted">These bars play again and again, and the backing track loops with them.</p>
-      <div class="loop-pick">
-        <label class="field">From bar <select name="from" id="loop-from"></select></label>
-        <label class="field">to bar <select name="to" id="loop-to"></select></label>
-      </div>
-      <footer>
-        <button class="btn ghost" id="loop-off" value="off" type="submit">Loop off</button>
-        <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
-        <button class="btn primary" value="ok" type="submit">Loop</button>
       </footer>
     </form>
   </dialog>

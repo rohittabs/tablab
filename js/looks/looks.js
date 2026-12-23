@@ -80,7 +80,6 @@ export class Looks {
     const write = $('#btn-write');
     write.querySelector('.word').textContent = view === 'show' ? 'Write' : this.name === 'retro' ? 'Pedals' : 'Stage';
     write.querySelector('.ic').innerHTML = view === 'show' ? ICONS.pencil : ICONS.pedal;
-    $('#btn-setlist .word').textContent = this.name === 'retro' ? 'Songs' : 'Set list';
     $('.skip-link').href = view === 'show' ? '#show' : '#score';
     this.app.viewChanged();
     if (this.show) this.show.update();

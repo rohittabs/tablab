@@ -33,13 +33,13 @@ const PENCIL = '<svg viewBox="0 0 200 140" aria-hidden="true"><path d="M14 128c2
 export const PEDALS = [
   ['go', 'Go', 'Play or stop'],
   ['slow', 'Slowpoke', 'Slow speed on or off', snail(), true, true],
-  ['again', 'Again', 'Loop. While the music plays, press where the loop should start and again where it should end', snake(), true, true],
+  ['loop', 'Loop', 'Loop on or off. While the music plays, press where the loop should start, and again where it should end', snake(), true, true],
   ['tick', 'Tick Tick', 'Metronome', METRONOME, true, true],
-  ['songs', 'Songs', 'Open a song', RECORD],
+  ['open', 'Open', 'Open a song', RECORD],
   ['write', 'Write', 'Write the tab', PENCIL],
 ];
 
-const LATE = new Set(['songs', 'write']); // these put something else under your finger, so they wait until it lifts
+const LATE = new Set(['open', 'write']); // these put something else under your finger, so they wait until it lifts
 
 export class Pedals {
   /**
@@ -139,7 +139,7 @@ export class Pedals {
     const label = go.querySelector('b');
     if (label.textContent !== word) label.textContent = word;
     go.classList.toggle('playing', s.playing);
-    for (const [id, on, number] of [['slow', s.slowOn, s.slow], ['again', s.loop, s.laps], ['tick', s.click, s.bpm]]) {
+    for (const [id, on, number] of [['slow', s.slowOn, s.slow], ['loop', s.loop, s.laps], ['tick', s.click, s.bpm]]) {
       const box = this.box(id);
       box.querySelector('.led').classList.toggle('on', on);
       box.querySelector('.stomp').setAttribute('aria-pressed', String(on));

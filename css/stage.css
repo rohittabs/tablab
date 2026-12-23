@@ -27,7 +27,7 @@
 [data-look="stage"] .tb { min-width: 42px; height: 44px; justify-content: center; color: var(--pen); font-size: 18px; }
 [data-look="stage"] .tb:hover { background: rgb(0 0 0 / 9%); }
 [data-look="stage"] .tb[aria-pressed="true"] { background: var(--pen); color: #fff; }
-[data-look="stage"] :is(#btn-theme, #btn-library) { display: none; }
+[data-look="stage"] :is(#btn-theme, #btn-setlist) { display: none; }
 [data-look="stage"] .sep { background: rgb(0 0 0 / 25%); }
 [data-look="stage"] .menu { border: 0; border-radius: 0; padding: 10px; box-shadow: 0 18px 44px rgb(0 0 0 / 50%); }
 [data-look="stage"] .menu > button { min-height: 44px; font-size: 19px; }
@@ -70,13 +70,22 @@
 [data-look="stage"] .tempo input[type="number"]::-webkit-inner-spin-button { display: none; }
 [data-look="stage"] #btn-track { order: 8; }
 [data-look="stage"] .player .menu-wrap { order: 9; }
-[data-look="stage"] #btn-setlist { order: 11; margin-left: auto; transform: rotate(.7deg); }
-[data-look="stage"] #btn-write { order: 12; transform: rotate(-.8deg); }
+[data-look="stage"] #btn-write { order: 11; margin-left: auto; transform: rotate(-.8deg); }
 [data-look="stage"] .field input[type="number"] { height: 44px; border-color: var(--border); background: none; color: inherit; }
 [data-look="stage"] .mixer { right: auto; left: 50%; transform: translateX(-50%); }
 [data-look="stage"] .mixer label { min-height: 40px; font-size: 18px; }
 
 [data-look="stage"][data-view="write"] .player, [data-look="stage"] .sync-open .player { box-shadow: 0 -1px 0 var(--lip); } /* no glow over paper */
+
+/* ------------------------------------------------------------------ loop */
+[data-look="stage"] .loop-panel { position: relative; z-index: 20; column-gap: 18px; padding: 10px max(24px, env(safe-area-inset-right)) 2px max(24px, env(safe-area-inset-left)); border: 0; background: var(--floor); box-shadow: 0 -1px 0 var(--lip); }
+[data-look="stage"] .loop-on .player { background: var(--floor); box-shadow: none; } /* the edge of the stage is above the loop now */
+[data-look="stage"] .loop-name { font: 400 22px/1 var(--mark); }
+[data-look="stage"] .loop-name .ic { display: none; }
+[data-look="stage"] .loop-panel .field { color: #fff; font-size: 18px; }
+[data-look="stage"] .loop-panel select { min-height: 40px; font-size: 17px; }
+[data-look="stage"] .loop-picks .btn[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--floor); }
+[data-look="stage"] .loop-picks [aria-pressed="true"] .nr { color: inherit; }
 
 /* ------------------------------------------------------------------ writing */
 [data-look="stage"] .view { background: radial-gradient(90% 60% at 50% 100%, var(--haze), var(--floor)); }
@@ -121,9 +130,11 @@
   [data-look="stage"] .speed output { min-width: 58px; font-size: 22px; }
   [data-look="stage"] #btn-track .lbl { display: none; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1140px) {
   [data-look="stage"] .song-chip { display: none; }
   [data-look="stage"] .tb.song-mini { display: inline-flex; }
+}
+@media (max-width: 1100px) {
   [data-look="stage"] .player { gap: 10px 6px; }
   [data-look="stage"] .pbtn { padding: 0 12px; font-size: 20px; }
   [data-look="stage"] .pbtn.play { min-width: 116px; }
@@ -134,7 +145,6 @@
 }
 @media (max-width: 1010px) {
   /* Two rows: the big moves, then the rest. */
-  [data-look="stage"] #btn-setlist { order: 4; }
   [data-look="stage"] #btn-write { order: 4; }
   [data-look="stage"] .tempo > .field { margin-right: auto; }
   [data-look="stage"] #btn-track .lbl { display: inline; }
@@ -142,7 +152,10 @@
   [data-look="stage"] .player::after { content: ""; order: 4; flex: 0 0 100%; height: 0; margin-top: -10px; }
 }
 @media (max-width: 700px) {
-  [data-look="stage"] :is(.brand, #btn-new, .position) { display: none; }
+  [data-look="stage"] :is(.brand, #btn-new, #btn-library, .position) { display: none; }
+  [data-look="stage"] #btn-setlist { display: inline-flex; }
+  [data-look="stage"] :is(#sound-name, .loop-name) { display: none; }
+  [data-look="stage"] .loop-panel { padding: 8px 12px 0; }
   [data-look="stage"] .topbar { gap: 6px; padding: calc(10px + env(safe-area-inset-top)) 10px 8px; }
   [data-look="stage"] :is(.song-head, .top-actions) { height: 48px; }
   [data-look="stage"] .song-head { min-width: 0; gap: 0; padding: 0 4px 0 10px; }
@@ -201,7 +214,7 @@
   [data-look="stage"] :is(.song-head, .top-actions, .brand) { height: 44px; }
   [data-look="stage"] .brand-mark { width: 38px; height: 38px; }
   [data-look="stage"] .song-title { font-size: 20px; }
-  [data-look="stage"] .gate { right: calc(330px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); padding: 5px 12px 6px; font-size: 16px; }
+  [data-look="stage"] .gate { right: calc(376px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); padding: 5px 12px 6px; font-size: 16px; }
   [data-look="stage"] .gate.full { font-size: 19px; }
   [data-look="stage"] .player::after { display: none; }
   [data-look="stage"] .player { flex-wrap: nowrap; display: flex; gap: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
@@ -209,17 +222,17 @@
   [data-look="stage"] .player { padding-top: 18px; }
   [data-look="stage"] .pbtn, [data-look="stage"] .pbtn.play, [data-look="stage"] .speedbox { height: 44px; font-size: 19px; }
   [data-look="stage"] .pbtn.play { min-width: 92px; font-size: 24px; }
-  [data-look="stage"] :is(.position, .tempo > .field, #countin-label, #btn-track .lbl) { display: none; }
-  [data-look="stage"] #btn-setlist .word { display: none; }
-  [data-look="stage"] #btn-setlist .ic { display: inline-flex; }
-  [data-look="stage"] #btn-setlist { min-width: 48px; }
+  [data-look="stage"] :is(.position, .tempo > .field, #countin-label, #btn-track .lbl, #btn-setlist, #sound-name, .loop-name) { display: none; }
+  [data-look="stage"] #btn-library { display: inline-flex; }
+  [data-look="stage"] #btn-write { order: 12; }
   [data-look="stage"] .toolbar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   [data-look="stage"] .mixer { left: auto; right: 0; transform: none; }
   /* The backing track goes beside the stage or the tab, or there would be no room left for them. */
-  [data-look="stage"] .sync-open { display: grid; grid-template: "top top" auto "tools tools" auto "view sync" minmax(0, 1fr) "player player" auto / minmax(0, 1fr) minmax(0, 48%); }
+  [data-look="stage"] .sync-open { display: grid; grid-template: "top top" auto "tools tools" auto "view sync" minmax(0, 1fr) "loop loop" auto "player player" auto / minmax(0, 1fr) minmax(0, 48%); }
   [data-look="stage"] .topbar { grid-area: top; }
   [data-look="stage"] .toolbar { grid-area: tools; }
   [data-look="stage"] .view { grid-area: view; min-width: 0; }
+  [data-look="stage"] .loop-panel { grid-area: loop; }
   [data-look="stage"] .player { grid-area: player; }
   [data-look="stage"] .sync-panel { grid-area: sync; max-height: none; border: 0; padding-right: max(24px, env(safe-area-inset-right)); padding-left: 14px; }
   [data-look="stage"][data-view="show"] .sync-panel { padding-top: calc(60px + env(safe-area-inset-top)); }
@@ -243,6 +256,3 @@
   [data-look="stage"] .player .pbtn.play { min-width: 74px; }
   [data-look="stage"][data-view] .step { min-width: 36px; }
 }
-
-/* The loop label sits above the strip of bars, so both ends of the loop can still be dragged. */
-[data-look="stage"] .loop-chip { transform: translate(-50%, -30px); }

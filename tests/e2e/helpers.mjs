@@ -79,16 +79,21 @@ export function cursor(page) {
   return page.evaluate(() => ({ ...window.tablab.editor.cursor }));
 }
 
-/** Open the list of songs. It is in the top bar in Classic, and in the player in the other themes. */
+/** Open the list of songs. The button is in the top bar, or in the player on a phone in the other themes. */
 export const openLibrary = (page) => page.locator('#btn-library, #btn-setlist').filter({ visible: true }).click();
 
-/** Start a new empty song through the New song dialog. */
-export async function newSong(page, { instrument = 'guitar', title = 'Test song', tempo = 120 } = {}) {
+/** Open the New song dialog. On a phone its button can be in the list of songs. */
+export async function openNewSong(page) {
   if (await page.isVisible('#btn-new')) await page.click('#btn-new');
   else {
     await openLibrary(page);
     await page.click('#btn-new-here');
   }
+}
+
+/** Start a new empty song through the New song dialog. */
+export async function newSong(page, { instrument = 'guitar', title = 'Test song', tempo = 120 } = {}) {
+  await openNewSong(page);
   await page.fill('#form-song input[name=title]', title);
   await page.check(`#form-song input[name=instrument][value=${instrument}]`);
   await page.fill('#form-song input[name=tempo]', String(tempo));

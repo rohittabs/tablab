@@ -1,7 +1,7 @@
 // TabLab app: wires the editor, renderer, audio engine and backing track panel to the page.
 
 import { BEND_SHAPES, BEND_SIZES, bendShape, bendSteps } from './core/bends.js';
-import { INSTRUMENTS, KEYS, MAX_SPEED, MAX_TEMPO, MIN_SPEED, MIN_TEMPO, TS_DENOMINATORS, TS_NUMERATORS, TUNING_RANGE, keyName, matchTuning, noteName, noteNameOctave, stringLabels } from './core/constants.js';
+import { INSTRUMENTS, KEYS, MAX_SPEED, MAX_TEMPO, MIN_SPEED, MIN_TEMPO, SOUNDS, TS_DENOMINATORS, TS_NUMERATORS, TUNING_RANGE, keyName, matchTuning, noteName, noteNameOctave, stringLabels } from './core/constants.js';
 import { createSong, effectiveTimeSignature, measureCapacity, measureContentTicks, normalizeSong, noteAt, uid } from './core/model.js';
 import { SyncMap, buildTimeline, clickTicks, comparePos, isBlank, locateTick } from './core/timing.js';
 import { describeDuration, songToText } from './core/textTab.js';
@@ -15,6 +15,7 @@ import { isGuitarPro, openGuitarPro } from './ui/guitarPro.js';
 import { SHORTCUTS } from './ui/shortcuts.js';
 import { initAbout } from './ui/about.js';
 import { Looks } from './looks/looks.js';
+import { pluck } from './looks/transport.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -47,6 +48,7 @@ let timeline = buildTimeline(editor.song);
 let map = new SyncMap(editor.song, timeline);
 let layout = null;
 let loopOn = false;
+let loopRange = null; // the beats chosen to loop, or null for the bar the cursor is in
 let renderQueued = false;
 let saveTimer = 0;
 let rafId = 0;
@@ -58,6 +60,7 @@ let panelTime = null; // playhead in the waveform while stopped
 let storageWarned = false;
 let pendingDragCommit = false;
 let activeLoop = null; // the beats being looped while playing
+let soundTold = null; // the sound whose recordings could not be had, once that was said
 let playStart = null; // the beat where playback started
 let listening = null; // while TabLab listens to the loaded recording: { done }, a promise
 let playSoon = null; // play was pressed, and waits for `listening`
@@ -86,6 +89,14 @@ function savePrefs() {
 
 function fillIcons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) el.innerHTML = ICONS[el.dataset.icon] || '';
+}
+
+/** Put `html` in an element. True if it changed: a list that is open in the browser would close if it was filled again. */
+function fill(el, html) {
+  if (el.filled === html) return false;
+  el.filled = html;
+  el.innerHTML = html;
+  return true;
 }
 
 function setIcon(el, name) {
@@ -123,6 +134,7 @@ function setSong(song, { message, recording } = {}) {
   if (saveTimer) saveNow(); // keep the last edits of the song being closed
   stopPlayback();
   engine.unloadTrack();
+  setLoop(false);
   editor.setSong(song);
   editor.cursor = { m: 0, b: 0, s: Math.min(editor.cursor.s, song.tuning.length - 1) };
   engine.setSound(song.sound, song.tuning);
@@ -177,6 +189,7 @@ function queueSave() {
 
 editor.onChange = (kind) => {
   if (kind === 'cursor') {
+    if (loopOn && !engine.isPlaying() && editor.hasSelection()) loopRange = selectedBeats();
     updateOverlay();
     updateToolbar();
     scrollToCursor();
@@ -262,7 +275,7 @@ function updateOverlay() {
       }
     }
   };
-  updateLoopChip();
+  updateLoopPanel();
   if (loopOn) {
     const lr = clampRange(loopBeats());
     each(lr.start, lr.end, (loc) => add(loc.sys.index, beatBand(loc, 'tl-loop')));
@@ -339,6 +352,7 @@ function updateHeader() {
   const tempo = $('#in-tempo');
   if (document.activeElement !== tempo) tempo.value = Math.round(s.tempo * 100) / 100;
   updateSpeedLabel();
+  updateSounds();
 }
 
 function updateToolbar() {
@@ -386,16 +400,20 @@ function updateToolbar() {
 
 // ------------------------------------------------------------------ playback
 
-/** The beats the loop covers: the selection, or the current bar. Fixed while playing. */
+/** The beats from one bar to another. `bars`: the bars loop for their full length, whatever is in them. */
+function wholeBars(from, to) {
+  return { start: { m: from, b: 0 }, end: { m: to, b: editor.song.measures[to].beats.length - 1 }, bars: true };
+}
+
+function selectedBeats() {
+  const sel = editor.selection();
+  return { ...sel, bars: sel.start.b === 0 && sel.end.b === editor.song.measures[sel.end.m].beats.length - 1 };
+}
+
+/** The beats the loop covers: the ones that were chosen, or the bar the cursor is in. Fixed while playing. */
 function loopBeats() {
   if (activeLoop && engine.isPlaying()) return activeLoop;
-  if (editor.hasSelection()) {
-    const sel = editor.selection();
-    const bars = sel.start.b === 0 && sel.end.b === editor.song.measures[sel.end.m].beats.length - 1;
-    return { ...sel, bars };
-  }
-  const m = editor.cursor.m;
-  return { start: { m, b: 0 }, end: { m, b: editor.song.measures[m].beats.length - 1 }, bars: true };
+  return loopRange || wholeBars(editor.cursor.m, editor.cursor.m);
 }
 
 /** Tick range of a beat range in the song as it is now. Whole bars loop for their full length. */
@@ -444,6 +462,7 @@ async function startPlayback(startTick, { countIn = prefs.countIn } = {}) {
   activeLoop = loopOn ? loopBeats() : null;
   const loop = activeLoop ? rangeTicks(activeLoop) : null;
   if (startTick >= timeline.totalTicks) startTick = 0;
+  if (loop && (startTick < loop.startTick || startTick >= loop.endTick)) startTick = loop.startTick; // the music stays in the loop
   const here = locateTick(timeline, startTick);
   playStart = { m: here.m, b: here.b };
   setPlayingUI(true);
@@ -595,6 +614,51 @@ engine.addEventListener('blocked', () => {
 });
 engine.addEventListener('fallback', () => toast('The backing track now plays through the browser\'s own player, so it may be a few milliseconds off.', 4000));
 
+// ------------------------------------------------------------------ what the strings sound like
+
+/** The sound of the song on its button, and the choice for this instrument in the menu. */
+function updateSounds() {
+  const { instrument, sound } = editor.song;
+  const { name } = SOUNDS[instrument].find((s) => s.id === sound);
+  $('#sound-name').textContent = name;
+  $('#btn-mixer').setAttribute('aria-label', `${name}: choose the sound of the strings, and the volumes`);
+  fill($('#sound-list'), SOUNDS[instrument].map((s) => `<label class="shade"><input type="radio" name="sound" value="${s.id}"><span>${s.name}<small>${s.about}</small></span></label>`).join(''));
+  $(`#sound-list [value="${sound}"]`).checked = true;
+}
+
+/** Give the song another sound. Playing goes on with it, and otherwise a chord lets you hear it. */
+async function chooseSound(id) {
+  engine.ensureContext(); // a phone only allows sound straight after a tap
+  if (id !== editor.song.sound) {
+    editor.commit();
+    editor.song.sound = id;
+    songChanged({ render: false, retime: false });
+  }
+  soundTold = null;
+  if ((await engine.getSound()) && !engine.isPlaying()) strumChord();
+}
+
+/** E minor on a guitar, C on a ukulele, only the low strings with distortion, and the open strings in another tuning. */
+function strumChord() {
+  const { song } = editor;
+  const usual = matchTuning(song.instrument, song.tuning)?.id === INSTRUMENTS[song.instrument].tunings[0].id;
+  const frets = song.instrument === 'ukulele' ? [3, 0, 0, 0] : [0, 0, 0, 2, 2, 0];
+  let after = 0;
+  for (let string = song.tuning.length - 1; string >= (song.sound === 'distortion' ? 3 : 0); string--, after += 0.022) {
+    pluck({ engine, song }, string, usual ? frets[string] : 0, { after, dur: 1.6 });
+  }
+}
+
+engine.addEventListener('nosound', () => {
+  const { instrument, sound } = editor.song;
+  // It matters when there is something to hear, and once is enough.
+  if (soundTold === sound || !(engine.isPlaying() || !$('#mixer').hidden)) return;
+  soundTold = sound;
+  toast(`The ${SOUNDS[instrument].find((s) => s.id === sound).name} sound could not be loaded. Check your connection and try again.`, 5000);
+});
+
+// ------------------------------------------------------------------ speed, count-in, metronome
+
 function setSpeed(v) {
   v = Math.round(Math.min(MAX_SPEED, Math.max(MIN_SPEED, v)) * 100) / 100;
   prefs.speed = v;
@@ -626,111 +690,115 @@ function setMetronome(on) {
   savePrefs();
 }
 
-function setLoop(on) {
+/** Switch the loop on or off. It covers `range`, or what is selected, or else the bar the cursor is in. */
+function setLoop(on, range = editor.hasSelection() ? selectedBeats() : null) {
+  if (!on && !loopOn) return;
+  const playing = engine.isPlaying();
+  const pos = playing && engine.position();
   loopOn = on;
+  loopRange = on ? range : null;
+  if (playing) stopPlayback();
   $('#btn-loop').setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('loop-on', on);
   updateOverlay();
   looks.update();
-  if (engine.isPlaying()) {
-    const pos = engine.position();
-    stopPlayback();
-    let tick = pos && !pos.inCountIn ? pos.tick : cursorTick();
-    if (on) {
-      const lt = rangeTicks(loopBeats());
-      if (tick < lt.startTick || tick >= lt.endTick) tick = lt.startTick;
-    }
-    startPlayback(tick, { countIn: 0 });
-  }
-}
-
-/** The bars of the loop in words, counted from 1: "bar 3", "bars 3 to 6", or with beats for part of a bar. */
-function loopWords() {
-  const r = clampRange(loopBeats());
-  const ms = editor.song.measures;
-  const whole = r.bars || (r.start.b === 0 && r.end.b === ms[r.end.m].beats.length - 1);
-  if (whole) return r.start.m === r.end.m ? `bar ${r.start.m + 1}` : `bars ${r.start.m + 1} to ${r.end.m + 1}`;
-  return `bar ${r.start.m + 1} beat ${r.start.b + 1} to bar ${r.end.m + 1} beat ${r.end.b + 1}`;
-}
-
-/** Show which bars loop, on the label above the player, while a loop is on. */
-function updateLoopChip() {
-  const chip = $('#loop-chip');
-  chip.hidden = !loopOn;
-  if (!loopOn) return;
-  const text = `Looping ${loopWords()}`;
-  const label = $('#loop-chip-text');
-  if (label.textContent !== text) label.textContent = text;
-  chip.setAttribute('aria-label', `${text}. Choose the bars to loop`);
-}
-
-/** Choose the bars to loop, from a list of the bars with their section names. */
-function askLoop() {
-  const dlg = $('#dlg-loop');
-  const ms = editor.song.measures;
-  const r = clampRange(loopBeats());
-  let section = '';
-  const options = ms.map((m, i) => {
-    if (m.section) section = m.section;
-    const name = section ? ` · ${escapeXml(section)}` : '';
-    return `<option value="${i}">${i + 1}${name}</option>`;
-  }).join('');
-  for (const [id, value] of [['#loop-from', r.start.m], ['#loop-to', r.end.m]]) {
-    const sel = $(id);
-    sel.innerHTML = options;
-    sel.value = String(value);
-  }
-  $('#loop-off').hidden = !loopOn;
-  dlg.returnValue = '';
-  dlg.showModal();
-  $('#loop-from').focus();
-  dlg.addEventListener(
-    'close',
-    () => {
-      focusScore();
-      if (dlg.returnValue === 'off') {
-        setLoop(false);
-        toast('Loop off', 1200);
-      } else if (dlg.returnValue === 'ok') {
-        let from = Number($('#loop-from').value);
-        let to = Number($('#loop-to').value);
-        if (from > to) [from, to] = [to, from];
-        loopBars(from, to);
-        toast(`Looping ${loopWords()}`, 1500);
-      }
-    },
-    { once: true },
-  );
+  if (playing) startPlayback(pos && !pos.inCountIn ? pos.tick : cursorTick(), { countIn: 0 });
 }
 
 function toggleLoop() {
   setLoop(!loopOn);
-  toast(loopOn ? (editor.hasSelection() ? 'Looping the selection' : 'Looping this bar') : 'Loop off', 1200);
 }
 
-/** Loop from one bar to another (counted from 0), playing on if the music is playing. */
+/** Loop from one bar to another (counted from 0). The music goes on if it is playing. */
 function loopBars(from, to) {
-  const playing = engine.isPlaying();
-  const pos = playing && engine.position();
-  stopPlayback();
-  editor.setCursor(to, editor.song.measures[to].beats.length - 1);
-  editor.setCursor(from, 0, undefined, { extend: true });
-  setLoop(true);
-  if (!playing) return;
-  const { startTick, endTick } = rangeTicks(loopBeats());
-  startPlayback(pos && pos.tick >= startTick && pos.tick < endTick ? pos.tick : startTick, { countIn: 0 });
+  const range = wholeBars(from, to);
+  if (!engine.isPlaying() && (editor.cursor.m < from || editor.cursor.m > to)) editor.setCursor(from, 0);
+  else editor.clearSelection();
+  setLoop(true, range);
+}
+
+/** Loop the bar you are on: the one that is playing, or the one with the cursor. It goes where the cursor goes. */
+function loopThisBar() {
+  const pos = engine.position();
+  if (pos && !pos.inCountIn) {
+    const { m, b } = locateTick(timeline, pos.tick);
+    editor.setCursor(m, b);
+  } else editor.clearSelection();
+  setLoop(true, null);
+}
+
+/** Switch the loop on, and go to the first bar in its section. */
+function chooseLoop() {
+  if (!loopOn) setLoop(true);
+  $('#loop-from').focus();
+}
+
+/** The parts of the song: { name, from, to } for every section label, where from and to are bars. */
+function songParts() {
+  const parts = [];
+  editor.song.measures.forEach(({ section }, i) => {
+    if (section) parts.push({ name: section, from: i, to: i });
+    else if (parts.length) parts[parts.length - 1].to = i;
+  });
+  return parts;
+}
+
+/** The Loop section above the player. It is there while the loop is on, and says which bars play. */
+function updateLoopPanel() {
+  $('#loop-panel').hidden = !loopOn;
+  if (!loopOn) return;
+  const { measures } = editor.song;
+  const { start, end } = clampRange(loopBeats());
+  // A loop can start or end inside a bar. That place is one more choice, until a whole bar is chosen.
+  const inside = start.b > 0 || end.b < measures[end.m].beats.length - 1;
+  const parts = songParts();
+
+  const bars = measures.map((_, i) => `<option value="${i}">${i + 1}</option>`);
+  for (const { name, from, to } of parts) {
+    bars[from] = `<optgroup label="${escapeXml(name)}">${bars[from]}`;
+    bars[to] += '</optgroup>';
+  }
+  for (const [list, { m, b }] of [[$('#loop-from'), start], [$('#loop-to'), end]]) {
+    fill(list, (inside ? `<option value="">${m + 1}, beat ${b + 1}</option>` : '') + bars.join(''));
+    list.value = inside ? '' : String(m);
+  }
+
+  const pick = (name, from, to, on, title) => `<button class="btn" type="button" data-from="${from}" data-to="${to}" aria-pressed="${on}" title="${title}">${name}</button>`;
+  const covers = (from, to) => !!loopRange && !inside && start.m === from && end.m === to;
+  const picks = parts.map(({ name, from, to }) => {
+    const twice = parts.filter((p) => p.name === name).length > 1;
+    const label = escapeXml(name) + (twice ? ` <span class="nr">bar ${from + 1}</span>` : '');
+    return pick(label, from, to, covers(from, to), from === to ? `Loop bar ${from + 1}` : `Loop bars ${from + 1} to ${to + 1}`);
+  });
+  picks.unshift(pick('This bar', '', '', !loopRange, 'Loop the bar you are on'));
+  picks.push(pick('Whole song', 0, measures.length - 1, covers(0, measures.length - 1), 'Loop everything'));
+  const box = $('#loop-picks');
+  if (fill(box, picks.join(''))) {
+    const now = box.querySelector('[aria-pressed="true"]');
+    if (now) box.scrollLeft += now.getBoundingClientRect().left - box.getBoundingClientRect().left - 8; // in view on a phone
+  }
+  fitLoopPicks();
+}
+
+/** The quick choices of the Loop section get a row of their own when they do not all fit next to the bars. */
+function fitLoopPicks() {
+  const { firstElementChild: first, lastElementChild: last } = $('#loop-picks');
+  const { classList } = $('#loop-panel');
+  classList.remove('long');
+  classList.toggle('long', !!first && last.offsetTop > first.offsetTop);
+}
+
+/** A bar was chosen in the Loop section. The other end comes along when the two would cross. */
+function moveLoop(end, bar) {
+  const r = clampRange(loopBeats());
+  const long = r.end.m - r.start.m;
+  if (end === 'from') loopBars(bar, bar > r.end.m ? Math.min(bar + long, editor.song.measures.length - 1) : r.end.m);
+  else loopBars(bar < r.start.m ? Math.max(0, bar - long) : r.start.m, bar);
 }
 
 /** Go to a place in the song. The music carries on from there if it is playing. */
 function seek(tick) {
   const { m, b } = locateTick(timeline, Math.max(0, Math.min(tick, timeline.totalTicks - 1)));
-  const { start } = timeline.measures[m].beats[b];
-  const range = loopOn && editor.hasSelection() ? rangeTicks(loopBeats()) : null;
-  if (range && start >= range.startTick && start < range.endTick) { // stay in the loop
-    if (!engine.isPlaying()) return;
-    stopPlayback();
-    startPlayback(start, { countIn: 0 });
-    return;
-  }
   editor.setCursor(m, b);
   restartFromCursor();
 }
@@ -1062,7 +1130,7 @@ function handleKey(e) {
       toast(prefs.countIn ? `Count-in: ${prefs.countIn} bar${prefs.countIn > 1 ? 's' : ''}` : 'Count-in off', 1200);
       return true;
     case 'l':
-      if (shift) askLoop();
+      if (shift) chooseLoop();
       else toggleLoop();
       return true;
     case '[':
@@ -1291,7 +1359,13 @@ function fillSongForm(form, song, isNew) {
   const keys = [...KEYS.filter((k) => k.key >= 0), ...KEYS.filter((k) => k.key < 0).reverse()];
   form.key.innerHTML = keys.map((k) => `<option value="${k.key}">${keyName(k.key)}</option>`).join('');
   form.key.value = String(isNew ? 0 : song.key || 0);
+  fillSounds(form, song.instrument, song.sound);
   updateSongWarn(form, song, isNew);
+}
+
+function fillSounds(form, instrument, id) {
+  form.sound.innerHTML = SOUNDS[instrument].map((s) => `<option value="${s.id}">${s.name} (${s.about[0].toLowerCase()}${s.about.slice(1)})</option>`).join('');
+  form.sound.value = id || SOUNDS[instrument][0].id;
 }
 
 function fillTunings(form, instrument, current) {
@@ -1359,7 +1433,9 @@ function openSongDialog(isNew = false) {
   fillSongForm(form, isNew ? createSong() : song, isNew);
   form.onchange = (e) => {
     if (e.target.name === 'instrument') {
-      fillTunings(form, form.instrument.value, form.instrument.value === song.instrument && !isNew ? song.tuning : null);
+      const same = form.instrument.value === song.instrument && !isNew;
+      fillTunings(form, form.instrument.value, same ? song.tuning : null);
+      fillSounds(form, form.instrument.value, same ? song.sound : null);
       updateSongWarn(form, song, isNew);
     } else if (e.target.name === 'tuning') {
       // Custom starts from the tuning chosen before, so one string is easy to change.
@@ -1392,8 +1468,9 @@ function openSongDialog(isNew = false) {
       const capo = Number(form.capo.value) || 0;
       const key = Number(form.key.value) || 0;
       const tuning = formTuning(form, instrument);
+      const sound = form.sound.value;
       if (isNew) {
-        const s = createSong({ instrument, tuningId: tuningId === 'custom' ? undefined : tuningId, title, tempo, timeSignature: ts });
+        const s = createSong({ instrument, sound, tuningId: tuningId === 'custom' ? undefined : tuningId, title, tempo, timeSignature: ts });
         s.artist = artist;
         s.capo = capo;
         s.key = key;
@@ -1407,6 +1484,7 @@ function openSongDialog(isNew = false) {
       song.artist = artist;
       song.capo = capo;
       song.key = key;
+      song.sound = sound;
       song.tempo = Math.round(tempo * 100) / 100;
       song.timeSignature = ts;
       if (song.measures.length > 1) {
@@ -1933,7 +2011,6 @@ looks = new Looks({
   play: togglePlay,
   loop: toggleLoop,
   loopBars,
-  setLoop,
   setSpeed,
   setMetronome,
   openLibrary,
@@ -2074,7 +2151,23 @@ function wire() {
     setLoop(!loopOn);
     focusScore();
   });
-  $('#loop-chip').addEventListener('click', () => askLoop());
+  for (const end of ['from', 'to']) {
+    $(`#loop-${end}`).addEventListener('change', (e) => {
+      if (e.target.value) moveLoop(end, Number(e.target.value));
+      if (!e.target.matches(':focus-visible')) focusScore(); // picked with the mouse: the keys are for the music again
+    });
+  }
+  $('#loop-picks').addEventListener('click', (e) => {
+    const { from, to } = e.target.closest('button')?.dataset || {};
+    if (from === undefined) return;
+    if (from) loopBars(Number(from), Number(to));
+    else loopThisBar();
+    focusScore();
+  });
+  $('#loop-off').addEventListener('click', () => {
+    setLoop(false);
+    focusScore();
+  });
   $('#btn-countin').addEventListener('click', () => {
     setCountIn((prefs.countIn + 1) % 3);
     focusScore();
@@ -2094,6 +2187,10 @@ function wire() {
   $('#btn-slower').addEventListener('click', () => setSpeed(prefs.speed - 0.05));
   $('#btn-faster').addEventListener('click', () => setSpeed(prefs.speed + 0.05));
   $('#btn-track').addEventListener('click', () => toggleSyncPanel());
+  $('#sound-list').addEventListener('change', (e) => {
+    chooseSound(e.target.value);
+    if (!e.target.matches(':focus-visible')) focusScore();
+  });
   $('#vol-synth').addEventListener('input', (e) => {
     prefs.volumes.synth = Number(e.target.value);
     engine.setVolume('synth', prefs.volumes.synth);
@@ -2139,6 +2236,7 @@ function wire() {
     clearTimeout(resizeT);
     resizeT = setTimeout(queueRender, 60);
   }).observe($('#systems'));
+  new ResizeObserver(() => requestAnimationFrame(fitLoopPicks)).observe($('#loop-panel'));
 
   // Messages and the number pad float just above whatever is docked under the score
   // (the player, and the backing track panel when it is open).
@@ -2248,7 +2346,7 @@ window.tablab = {
   stopPlayback,
   setLoop,
   loopBars,
-  askLoop,
+  chooseSound,
   setSpeed,
   looks,
   loadAudioFile,

@@ -11,7 +11,7 @@ button.brand { border: 0; padding: 0; background: none; text-align: left; }
 [data-view="show"] :is(.toolbar, .keypad, .countin) { display: none; }
 
 /* In the page for the other themes. Classic leaves them out. */
-[data-look="classic"] :is(.word, .step, .views, #btn-new-here) { display: none; }
+[data-look="classic"] :is(.word:not(#btn-loop > *), .step, .views, #btn-new-here) { display: none; }
 .speedbox { display: contents; }
 
 .linkish { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-weight: 650; text-decoration: underline; }
@@ -20,7 +20,7 @@ button.brand { border: 0; padding: 0; background: none; text-align: left; }
 
 :is([data-look="stage"], [data-look="retro"]) input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
 :is([data-look="stage"], [data-look="retro"]) .toast { width: max-content; max-width: min(520px, calc(100vw - 40px)); }
-:is([data-look="stage"], [data-look="retro"]) .mixer { min-width: 270px; }
+:is([data-look="stage"], [data-look="retro"]) .mixer { width: 330px; }
 :is([data-look="stage"], [data-look="retro"]) .lib-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 :is([data-look="stage"], [data-look="retro"]) #dlg-library form { padding-bottom: 14px; }
 
@@ -47,6 +47,13 @@ button.brand { border: 0; padding: 0; background: none; text-align: left; }
 .shade input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 #dlg-look footer { justify-content: space-between; }
 #dlg-look form, #dlg-about form, #dlg-bend form { overflow: auto; }
+
+/* The sounds in the menu of the player: the same choice, in two columns, with a few words on each. */
+.sounds { margin: 0; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
+.sounds .shade-list { display: grid; grid-template-columns: 1fr 1fr; }
+.sounds .shade { display: block; }
+.sounds .shade span { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px; padding: 5px 12px; border-radius: var(--radius); }
+.sounds small { color: var(--muted); font-size: .88em; font-weight: 500; }
 
 /* The bend window: the same pills, with the size or a picture of the shape in front. */
 #dlg-bend { width: min(460px, calc(100vw - 24px)); }
@@ -76,6 +83,34 @@ button.brand { border: 0; padding: 0; background: none; text-align: left; }
   .about-logo { width: 64px; }
   .about > :not(.about-logo, .about-lead) { grid-column: 1 / -1; }
   .about .about-lead { font-size: 15.5px; }
+}
+@media (min-width: 1031px) and (max-width: 1180px) {
+  /* The toolbar says which bar it is too, and the player stays one row. */
+  [data-look="classic"] .position { display: none; }
+}
+@media (max-width: 640px) {
+  /* One row for the buttons of the player and one for the tempo. */
+  [data-look="classic"] .pgroup.tempo { order: 1; }
+}
+@media (max-width: 640px), (max-height: 480px) {
+  [data-look="classic"] .player :is(.word, .name, .lbl, .position) { display: none; }
+  [data-look="classic"] .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+}
+@media (max-width: 700px), (max-height: 480px) {
+  /* Phones: the parts of the song move sideways in the loop, and the sounds open at the bottom of the screen. */
+  .loop-panel .lbl { display: none; }
+  .loop-panel, .loop-bars { gap: 8px; }
+  .loop-panel { padding-block: 6px; }
+  [data-look] .loop-panel .loop-picks { grid-area: 1 / 2; flex-wrap: nowrap; scrollbar-width: none; }
+  [data-look] .player .mixer { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: 640px; margin: 0 auto; transform: none; }
+}
+@media (max-width: 700px) and (min-height: 481px) {
+  [data-look] .loop-panel .loop-picks { grid-area: 2 / 1 / 3 / -1; }
+}
+@media (max-height: 480px) {
+  /* On its side: the volumes go beside the sounds. */
+  .mixer:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .mixer .sounds { grid-row: 1 / span 4; border: 0; padding: 0; }
 }
 @media (max-width: 480px) {
   /* The theme picker has the light and dark choice too, so its button can go on phones. */

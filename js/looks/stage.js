@@ -162,8 +162,9 @@ export class Stage {
     }
   }
 
+  /** The button of the loop counts the times round. */
   _loopWord(laps) {
-    const text = laps ? `Again! ${laps + 1}` : 'Again!';
+    const text = laps ? `Loop ${laps + 1}` : 'Loop';
     const word = document.querySelector('#btn-loop .word');
     if (word.textContent !== text) word.textContent = text;
   }

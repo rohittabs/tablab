@@ -166,7 +166,7 @@ export class Retro {
   key(e) {
     if (/^[1-6]$/.test(e.key)) this.pedals.stomp(PEDALS[e.key - 1][0]);
     else if (e.key === 'PageDown') this.pedals.stomp('go'); // what Bluetooth foot pedals send
-    else if (e.key === 'PageUp') this.pedals.stomp('again');
+    else if (e.key === 'PageUp') this.pedals.stomp('loop');
     else return false;
     e.preventDefault();
     return true;
@@ -183,11 +183,11 @@ export class Retro {
       if (slow && this.slow === FULL) this.slow = 60;
       app.setSpeed(slow ? this.slow / 100 : 1);
       this._say(slow ? `${this.slow}% speed` : 'Full speed');
-    } else if (id === 'again') this._again();
+    } else if (id === 'loop') this._loop();
     else if (id === 'tick') {
       app.setMetronome(!prefs.metronome);
       this._say(prefs.metronome ? 'Click on' : 'Click off');
-    } else if (id === 'songs') app.openLibrary();
+    } else if (id === 'open') app.openLibrary();
     else if (id === 'write') app.write();
     this.update();
   }
@@ -201,7 +201,7 @@ export class Retro {
   }
 
   /** Like a real looper: press once where the loop starts, once where it ends, and once more to let go. */
-  _again() {
+  _loop() {
     const { app, score } = this;
     if (app.looping() || !app.engine.isPlaying()) return app.loop();
     const bar = Math.max(0, lastAt(score.bars, this.transport.read().t));
@@ -331,7 +331,7 @@ export class Retro {
     let flip = false;
     if (this.said && now > this.said.till) this.said = null;
     if (this.said) [say, flip] = [this.said.text, true];
-    else if (this.arm >= 0) [say, flip] = [blink ? 'Looping...' : '', true];
+    else if (this.arm >= 0) [say, flip] = [`Loop ${this.arm + 1} to ${blink ? '?' : ' '}`, true];
     else if (app.looping()) [say, flip] = [playing ? `Loop ${this.transport.laps + 1}` : 'Loop', true];
     else if (!playing && s.t < 0.01) say = blink ? 'Hit Go!' : '';
     if (this.transport.laps !== this.lap) this.dirty = true; // the number on the loop pedal
