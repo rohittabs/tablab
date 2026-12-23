@@ -53,7 +53,7 @@ export class Transport {
 export function pluck({ engine, song }, string, fret, { after = 0, dur = 1.8 } = {}) {
   try {
     const ctx = engine.ensureContext();
-    engine.playNote({ string: `hand${string}`, midi: soundingPitch(song, { string, fret }), velocity: 0.85 }, ctx.currentTime + 0.005 + after, dur);
+    engine.playNote({ string: `hand${string}`, on: string, midi: soundingPitch(song, { string, fret }), velocity: 0.85 }, ctx.currentTime + 0.005 + after, dur);
   } catch (e) {
     // no sound in this browser
   }

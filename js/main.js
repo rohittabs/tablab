@@ -125,7 +125,7 @@ function setSong(song, { message, recording } = {}) {
   engine.unloadTrack();
   editor.setSong(song);
   editor.cursor = { m: 0, b: 0, s: Math.min(editor.cursor.s, song.tuning.length - 1) };
-  engine.setVoice(song.instrument);
+  engine.setSound(song.sound, song.tuning);
   songChanged({ save: true });
   updateSyncUI();
   if (song.backingTrack) restoreTrack(song, recording);
@@ -140,7 +140,7 @@ function songChanged({ save = true, retime = true, render = true } = {}) {
   recallHeard();
   timeline = buildTimeline(editor.song);
   map = new SyncMap(editor.song, timeline);
-  engine.setVoice(editor.song.instrument);
+  engine.setSound(editor.song.sound, editor.song.tuning);
   if (render) queueRender();
   else updateOverlay();
   updateHeader();
@@ -767,7 +767,7 @@ function applyTrackTempo(v, { commit = true } = {}) {
 function audition(midi) {
   if (prefs.preview && midi !== undefined && !engine.isPlaying()) {
     try {
-      engine.preview(midi);
+      engine.preview(midi, { on: editor.cursor.s });
     } catch (e) {
       /* audio not available */
     }

@@ -5,6 +5,7 @@
  "title": "Power Chord Riff",
  "artist": "TabLab example",
  "instrument": "guitar",
+ "sound": "distortion",
  "tuning": [
   64,
   59,

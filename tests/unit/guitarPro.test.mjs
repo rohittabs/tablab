@@ -95,6 +95,12 @@ test('tracks: bass and ukulele open, drums are not offered', () => {
   assert.deepEqual([0, 1, 2].map((i) => open(bytes, i).song).map((s) => [s.title, s.instrument]), [['Band, Lead', 'guitar'], ['Band, Bass', 'guitar'], ['Band, Uke', 'ukulele']]);
 });
 
+test('the sound of a track comes from the instrument that Guitar Pro plays it with', () => {
+  const programs = { 24: 'classical', 25: 'acoustic', 27: 'electric', 29: 'distortion', 30: 'distortion', 33: 'electric', 73: 'acoustic' };
+  for (const [program, sound] of Object.entries(programs)) assert.equal(tex(`\\track "Lead" \\instrument ${program} \\tuning (e4 b3 g3 d3 a2 e2) 1.1.1`).song.sound, sound, `program ${program}`);
+  assert.equal(tex('\\track "Uke" \\instrument 24 \\tuning (a4 e4 c4 g4) 1.1.1').song.sound, 'ukulele');
+});
+
 test('a recording inside a file has its own tempo, from the bars that were placed on it', () => {
   const at = (barIndex, seconds, barPosition = 0) => ({ barIndex, barOccurence: 0, barPosition, millisecondOffset: seconds * 1000 });
   const read = (text, sync) => {

@@ -57,6 +57,8 @@ const CORE = [
   'js/looks/transport.js',
   'js/audio/engine.js',
   'js/audio/pluck.js',
+  'js/audio/sounds.js',
+  'js/audio/soundmap.js',
   'js/audio/analysis.js',
   'js/audio/ears.js',
   'js/audio/listen.js',

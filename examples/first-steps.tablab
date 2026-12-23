@@ -5,6 +5,7 @@
  "title": "First Steps",
  "artist": "TabLab example",
  "instrument": "guitar",
+ "sound": "acoustic",
  "tuning": [
   64,
   59,

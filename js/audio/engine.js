@@ -1,7 +1,9 @@
-// Playback engine: Web Audio graph, string voices, metronome, count-in, practice speed,
-// and the backing track. The backing track is stretched by Signalsmith Stretch (vendor/signalsmith, an
-// AudioWorklet) on the AudioContext clock, so it is exactly where the song clock says at any speed and in
-// every browser. When that cannot run, an <audio> element routed through Web Audio plays it instead.
+// Playback engine: Web Audio graph, notes, metronome, count-in, practice speed, and the backing track.
+// The notes are recordings of real strings (sounds.js). Until those are loaded, or if they cannot be, strings
+// made by TabLab itself (pluck.js) take their place.
+// The backing track is stretched by Signalsmith Stretch (vendor/signalsmith, an AudioWorklet) on the
+// AudioContext clock, so it is exactly where the song clock says at any speed and in every browser. When that
+// cannot run, an <audio> element routed through Web Audio plays it instead.
 //
 // Timing model
 //   "time" is seconds on the song timeline. Without a backing track, time 0 is the start of
@@ -14,11 +16,12 @@
 import { renderClick, renderDeadNote, renderPluck } from './pluck.js';
 import { computePeaks, mixToMono } from './analysis.js';
 import { listenAway } from './ears.js';
-import { bendTimes } from '../core/bends.js';
+import { loadSound, movePitch, stringFor, stringLike, Strings } from './sounds.js';
 import { buildEvents, measureAtTick, soundingPitch } from '../core/timing.js';
 
 const LOOKAHEAD = 0.14; // seconds scheduled ahead
 const RESUME_WAIT_MS = 1500; // how long play() waits for the browser to switch the sound on
+const SOUND_WAIT_MS = 3000; // how long play() waits for the recordings of the strings
 const STRETCH_WAIT_MS = 8000; // how long loading waits for the audio thread to take a recording
 // The most memory a recording may take in the stretch node: past this it is stretched in mono, and
 // past that again it is left to the <audio> element.
@@ -28,6 +31,9 @@ const MAX_EXACT_BYTES = 256 * 1024 * 1024;
 const MAX_EXACT_SECONDS = 20 * 60;
 const INTERVAL_MS = 25;
 const STRUM_STEP = 0.014; // seconds between strings in a strum
+const PLUCK_STEP = 0.005; // and in a chord without one
+const COMPRESSOR = 0.006; // how long every browser's compressor holds the sound back
+const RING_OUT = 1; // seconds that the last notes of a song go on for
 
 // While Chromium slows down or speeds up a recording (keeping its pitch), the sound comes out a
 // little ahead of (slower) or behind (faster) the position that media.currentTime reports.
@@ -85,8 +91,11 @@ export class AudioEngine extends EventTarget {
   constructor() {
     super();
     this.ctx = null;
-    this.voice = 'guitar';
-    this.buffers = new Map();
+    this.sound = null; // which of SOUNDS (core/constants.js) the song wants
+    this.recorded = null; // { id, notes } of the recordings to play: the last ones that were loaded
+    this.instruments = new Map(); // id -> Strings, for the sounds played so far
+    this.tuning = null;
+    this.buffers = new Map(); // MIDI number -> a string made by pluck.js
     this.volumes = { synth: 0.8, click: 0.7, track: 0.9 };
     this.synthOn = true;
     this.trackOn = true;
@@ -95,7 +104,7 @@ export class AudioEngine extends EventTarget {
     this.speed = 1; // practice speed
     this.rate = 1; // song time per second: the practice speed times how much the song tempo stretches the recording
     this.anchors = [];
-    this.voices = new Map(); // string -> { src, gain, end }
+    this.voices = new Map(); // string -> { src, gain, end } and, for a recorded one, `by`: the Strings that play it
     this.active = new Set();
     this.media = null;
     this.mediaNode = null;
@@ -130,6 +139,7 @@ export class AudioEngine extends EventTarget {
       this.master = ctx.createGain();
       this.master.connect(ctx.destination);
       this.synthBus = ctx.createGain();
+      this.madeBus = ctx.createGain(); // for the strings of pluck.js
       const body = ctx.createBiquadFilter();
       body.type = 'peaking';
       body.frequency.value = 180;
@@ -143,9 +153,10 @@ export class AudioEngine extends EventTarget {
       comp.ratio.value = 3;
       comp.attack.value = 0.004;
       comp.release.value = 0.2;
-      this.synthBus.connect(body);
+      this.madeBus.connect(body);
       body.connect(air);
-      air.connect(comp);
+      air.connect(this.synthBus);
+      this.synthBus.connect(comp);
       comp.connect(this.master);
       this.clickBus = ctx.createGain();
       this.clickBus.connect(this.master);
@@ -193,29 +204,57 @@ export class AudioEngine extends EventTarget {
     this._applyVolumes();
   }
 
-  setVoice(instrument) {
-    const v = instrument === 'ukulele' ? 'ukulele' : 'guitar';
-    if (v !== this.voice) {
-      this.voice = v;
-      this.buffers.clear();
+  /**
+   * What the strings of the song sound like from now on. The recordings are fetched if they are not there yet;
+   * until then the ones in use go on.
+   */
+  setSound(id, tuning) {
+    this.tuning = tuning;
+    if (id === this.sound) return;
+    this.sound = id;
+    this.buffers.clear();
+    this.getSound();
+  }
+
+  /** Fetch the recordings of the sound, if need be. True when they are in use, false when they cannot be had. */
+  async getSound() {
+    const id = this.sound;
+    if (this.recorded && this.recorded.id === id) return true;
+    try {
+      const notes = await loadSound(id);
+      if (id !== this.sound) return false; // another one was chosen in the meantime
+      this.recorded = { id, notes };
+      return true;
+    } catch (e) {
+      if (id === this.sound) this.dispatchEvent(new CustomEvent('nosound', { detail: e }));
+      return false;
     }
+  }
+
+  /** The recorded strings to play on, if there are any yet. */
+  _strings() {
+    if (!this.recorded) return null;
+    const { id, notes } = this.recorded;
+    if (!this.instruments.has(id)) this.instruments.set(id, new Strings(this.ctx, id, notes, this.synthBus));
+    return this.instruments.get(id);
   }
 
   _buffer(midi) {
     const key = midi;
     let b = this.buffers.get(key);
     if (!b) {
-      const { data } = renderPluck(this.ctx.sampleRate, midi, { voice: this.voice });
+      const { data } = renderPluck(this.ctx.sampleRate, midi, { voice: this.sound === 'ukulele' ? 'ukulele' : 'guitar' });
       b = this._makeBuffer(data);
       this.buffers.set(key, b);
     }
     return b;
   }
 
-  /** Render every pitch the song needs, so playback never waits on synthesis. */
+  /** Get ready to play a song without stopping to make anything on the way. */
   prepare(song) {
     this.ensureContext();
-    this.setVoice(song.instrument);
+    this.setSound(song.sound, song.tuning);
+    if (this._strings()) return;
     const pitches = new Set();
     for (const m of song.measures) for (const b of m.beats) for (const n of b.notes) if (!n.dead) pitches.add(soundingPitch(song, n));
     for (const p of pitches) this._buffer(p);
@@ -237,24 +276,49 @@ export class AudioEngine extends EventTarget {
     this._track(src);
   }
 
-  /** Play one note event (from buildEvents) at AudioContext time `when` lasting `dur` seconds. */
+  /**
+   * Play one note event (from buildEvents) at AudioContext time `when` lasting `dur` seconds.
+   * ev.on is the string it is played on, when ev.string is the name of an extra voice.
+   */
   playNote(ev, when, dur) {
-    const ctx = this.ctx;
-    const prev = this.voices.get(ev.string);
-    if (prev && prev.end + 0.2 > when) {
-      try {
-        prev.gain.gain.cancelScheduledValues(when);
-        prev.gain.gain.setTargetAtTime(0, when, 0.01);
-        prev.src.stop(when + 0.12);
-      } catch (e) {
-        /* already stopped */
-      }
-    }
     if (this.debug.keep) this.debug.scheduled.push({ when, midi: ev.midi, string: ev.string, dur });
+    when -= COMPRESSOR;
+    const strings = this._strings();
+    const prev = this.voices.get(ev.string);
+    const before = prev && prev.end + 0.4 > when ? prev : null;
+    if (before) this._cut(before, when, ev.legato && !ev.dead);
+    if (strings) {
+      const s = ev.on ?? ev.string;
+      const open = this.tuning && this.tuning[s];
+      const v = strings.play(ev, when, dur, open === undefined ? stringFor(ev.midi) : stringLike(open), before && before.by ? before : null);
+      v.by = strings;
+      this._track(v.src);
+      if (v.extra) this._track(v.extra);
+      this.voices.set(ev.string, v);
+    } else this.voices.set(ev.string, this._playMade(ev, when, dur));
+  }
+
+  /** The string is touched again at `when`: by a pick, or `softly` by a finger. */
+  _cut(voice, when, softly) {
+    try {
+      if (voice.by) voice.by.cut(voice, when, softly);
+      else {
+        voice.gain.gain.cancelScheduledValues(when);
+        voice.gain.gain.setTargetAtTime(0, when, 0.01);
+        voice.src.stop(when + 0.12);
+      }
+    } catch (e) {
+      /* already stopped */
+    }
+  }
+
+  /** Play a note on a string made by pluck.js. */
+  _playMade(ev, when, dur) {
+    const ctx = this.ctx;
     const g = ctx.createGain();
-    g.connect(this.synthBus);
+    g.connect(this.madeBus);
+    const src = ctx.createBufferSource();
     if (ev.dead) {
-      const src = ctx.createBufferSource();
       src.buffer = this.deadBuffer;
       src.playbackRate.value = 0.7 + (ev.midi % 24) / 40;
       const bp = ctx.createBiquadFilter();
@@ -266,13 +330,10 @@ export class AudioEngine extends EventTarget {
       g.gain.value = ev.velocity * 0.9;
       src.start(when);
       this._track(src);
-      this.voices.set(ev.string, { src, gain: g, end: when + 0.09 });
-      return;
+      return { src, gain: g, end: when + 0.09 };
     }
-    const src = ctx.createBufferSource();
     src.buffer = this._buffer(ev.midi);
-    let vel = ev.velocity * (ev.legato ? 0.55 : 1);
-    if (ev.harmonic) vel *= 0.8;
+    const vel = ev.velocity * (ev.legato ? 0.55 : 1) * (ev.harmonic ? 0.8 : 1);
     const attack = ev.legato ? 0.01 : 0.002;
     g.gain.setValueAtTime(0, when);
     g.gain.linearRampToValueAtTime(vel, when + attack);
@@ -294,49 +355,22 @@ export class AudioEngine extends EventTarget {
     src.connect(input);
     const end = when + dur;
     if (!ev.muted) g.gain.setTargetAtTime(0, Math.max(when + attack, end - 0.01), 0.03);
-    const rate = src.playbackRate;
-    const bent = ev.bend ? Math.pow(2, ev.bend / 12) : 1;
-    if (ev.bend) {
-      const { up, down } = bendTimes(dur, ev.glideTo !== undefined);
-      rate.setValueAtTime(ev.prebend ? bent : 1, ev.prebend ? when : when + up[0]);
-      if (!ev.prebend) rate.linearRampToValueAtTime(bent, when + up[1]);
-      if (ev.release) {
-        rate.setValueAtTime(bent, when + down[0]);
-        rate.linearRampToValueAtTime(1, when + down[1]);
-      }
-    }
-    if (ev.glideTo !== undefined) {
-      const r = Math.pow(2, (ev.glideTo - ev.midi) / 12);
-      const t0 = when + dur * 0.5;
-      rate.setValueAtTime(ev.release ? 1 : bent, t0);
-      rate.linearRampToValueAtTime(r, when + dur * 0.96);
-    }
-    if (ev.vibrato) {
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 5.6;
-      const depth = ctx.createGain();
-      depth.gain.value = 0.011;
-      lfo.connect(depth);
-      depth.connect(rate);
-      lfo.start(when + 0.06);
-      lfo.stop(end + 0.3);
-      this._track(lfo);
-    }
+    const lfo = movePitch(ctx, src.playbackRate, ev, when, dur);
+    if (lfo) this._track(lfo);
     src.start(when);
     src.stop(end + 0.35);
     this._track(src);
-    this.voices.set(ev.string, { src, gain: g, end });
+    return { src, gain: g, end };
   }
 
-  /** Audition a single pitch right away (used while typing frets). */
-  preview(midi, { velocity = 0.7, dur = 0.7 } = {}) {
+  /** Audition a single pitch right away (used while typing frets), on the string `on` if it is known. */
+  preview(midi, { velocity = 0.7, dur = 0.9, on } = {}) {
     this.ensureContext();
     if (!this.synthOn && this.state !== 'stopped') return;
-    const t = this.ctx.currentTime + 0.01;
-    this.playNote({ string: 'preview', midi, velocity, legato: false }, t, dur);
+    this.playNote({ string: 'preview', on, midi, velocity, legato: false }, this.ctx.currentTime + 0.02, dur);
   }
 
-  _silenceAll(fade = 0.03) {
+  _silenceAll(fade) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     for (const v of this.voices.values()) {
@@ -461,6 +495,11 @@ export class AudioEngine extends EventTarget {
       clearTimeout(timer);
       if (token !== this._token) return;
       if (ctx.state !== 'running') this.dispatchEvent(new Event('blocked'));
+    }
+    if (!this.recorded || this.recorded.id !== this.sound) {
+      let timer;
+      await Promise.race([this.getSound(), new Promise((r) => (timer = setTimeout(r, SOUND_WAIT_MS)))]);
+      clearTimeout(timer);
     }
     if (token !== this._token) return;
     this._playOpts = opts;
@@ -700,9 +739,7 @@ export class AudioEngine extends EventTarget {
       if (ev.kind === 'click') {
         if (this.metronome) this.playClick(ev.accent, at);
       } else if (this.synthOn) {
-        const endT = this.map.tickToTime(ev.tick + ev.ticks);
-        const dur = Math.max(0.05, (endT - t) / a.rate);
-        for (const n of ev.notes) this.playNote(n, at + n.strumIndex * STRUM_STEP, Math.max(0.05, dur - n.strumIndex * STRUM_STEP));
+        this._playBeat(ev, at, t);
       }
     }
     this.scheduledTime = horizonTime;
@@ -710,10 +747,26 @@ export class AudioEngine extends EventTarget {
     if (this.evIdx >= this.events.length && horizonTime >= this.endTime) {
       if (this.loop) this._wrapLoop();
       else if (this.timeAt(this.audibleTime()) >= this.endTime + 0.1) {
-        this.stop();
+        this.stop(false, RING_OUT);
         this.dispatchEvent(new Event('ended'));
       }
     }
+  }
+
+  /** Play the notes of a beat event at AudioContext time `at`, which is song time `t`. */
+  _playBeat(ev, at, t) {
+    const strings = this._strings();
+    const { rate } = this._anchor();
+    ev.notes.forEach((n, i) => {
+      // Recorded strings may ring on after the beat, and out after the song.
+      const lasts = strings && strings.kind.rings ? n.ring : n.ticks;
+      const endTick = Math.min(ev.tick + lasts, this.endTick);
+      let dur = (this.map.tickToTime(endTick) - t) / rate;
+      if (strings && !this.loop && endTick === this.endTick) dur += RING_OUT;
+      // No hand plucks all the strings of a chord at the very same moment.
+      const spread = ev.strum ? n.strumIndex * STRUM_STEP : strings ? (i - (ev.notes.length - 1) / 2) * PLUCK_STEP : 0;
+      this.playNote(n, at + spread, Math.max(0.05, dur - spread));
+    });
   }
 
   _wrapLoop() {
@@ -790,14 +843,14 @@ export class AudioEngine extends EventTarget {
     return this.mediaLatency + stretchOffset(this.rate);
   }
 
-  stop(silent = false) {
+  stop(silent = false, fade = 0.03) {
     this._token = (this._token || 0) + 1;
     const wasPlaying = this.state !== 'stopped';
     let pos = null;
     if (wasPlaying && this.ctx && this.anchors.length) pos = this.position();
     this.state = 'stopped';
     this._stopTimers();
-    this._silenceAll();
+    this._silenceAll(fade);
     if (this.media && !this.media.paused) this.media.pause();
     if (this.exact) {
       // A short fade, then the node rests.

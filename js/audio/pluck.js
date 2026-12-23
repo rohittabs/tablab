@@ -2,8 +2,8 @@
 // (noise burst into a tuned, filtered delay loop) plus metronome clicks.
 // Pure functions that return Float32Array data, so they can be tested outside a browser.
 
-/** Deterministic pseudo-random numbers so every render of a pitch sounds the same. */
-function rng(seed) {
+/** Deterministic pseudo-random numbers from -1 to 1, so every render of a pitch sounds the same. */
+export function randomNumbers(seed) {
   let s = seed >>> 0 || 1;
   return () => {
     s ^= s << 13;
@@ -54,7 +54,7 @@ export function renderPluck(sampleRate, midi, { voice = 'guitar', seconds } = {}
   const rho = Math.min(0.99995, perPeriod / Math.max(filterGain, 1e-6));
 
   // Excitation: noise, shaped by a one-pole lowpass (pick hardness) and a comb (pick position).
-  const rand = rng(1000 + midi * 7919);
+  const rand = randomNumbers(1000 + midi * 7919);
   const exc = new Float32Array(n);
   const b = 1 - v.brightness; // lowpass memory
   let lp = 0;
@@ -122,7 +122,7 @@ export function renderPluck(sampleRate, midi, { voice = 'guitar', seconds } = {}
 export function renderDeadNote(sampleRate) {
   const length = Math.round(sampleRate * 0.09);
   const out = new Float32Array(length);
-  const rand = rng(4242);
+  const rand = randomNumbers(4242);
   // Band-limited noise: difference of two one-pole lowpasses, with a fast decay.
   let a = 0;
   let c = 0;
@@ -144,7 +144,7 @@ export function renderClick(sampleRate, accent = 0) {
   const freq = accent === 2 ? 1760 : accent === 1 ? 1320 : 1100;
   const length = Math.round(sampleRate * 0.05);
   const out = new Float32Array(length);
-  const rand = rng(99 + accent);
+  const rand = randomNumbers(99 + accent);
   for (let i = 0; i < length; i++) {
     const t = i / sampleRate;
     const env = Math.exp(-t / 0.009);

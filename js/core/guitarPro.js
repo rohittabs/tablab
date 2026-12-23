@@ -19,6 +19,10 @@ const NONE = { ticks: 0 };
 const NATURAL = 1; // alphaTab's HarmonicType
 const SLIDE_TO = [1, 2]; // SlideOutType: shift and legato slides to the next note
 const SLIDE_DOWN = 4; // SlideOutType: slide out downwards
+// The sounds for the General MIDI guitars that Guitar Pro plays its tracks with. Any other instrument gets the first
+// sound, and a bass the clean amp.
+const SOUND_OF = { 24: 'classical', 25: 'acoustic', 26: 'electric', 27: 'electric', 28: 'electric', 29: 'distortion', 30: 'distortion', 31: 'electric' };
+const soundOf = ({ program } = {}) => (program >= 32 && program < 40 ? 'electric' : SOUND_OF[program]);
 
 // Guitar Pro 3 to 5 files do not say how their text is stored. It is nearly always Windows text; some apps
 // write UTF-8, which then reads as "Ã©" where an accent should be.
@@ -51,7 +55,7 @@ export function readGuitarPro(alphaTab, bytes) {
   };
 }
 
-/** The tracks that can be shown as tab: [{ name, staff, tuning, notes }]. */
+/** The tracks that can be shown as tab: [{ name, staff, tuning, sound, notes }]. */
 export function tabTracks(score) {
   return score.tracks.flatMap((track, i) =>
     track.staves
@@ -60,6 +64,7 @@ export function tabTracks(score) {
         name: (track.name || '').trim() || `Track ${i + 1}`,
         staff,
         tuning: Array.from(staff.tuning),
+        sound: soundOf(track.playbackInfo),
         notes: staff.bars.reduce((sum, bar) => sum + bar.voices.reduce((n, v) => n + v.beats.reduce((k, b) => k + b.notes.length, 0), 0), 0),
       })),
   );
@@ -299,6 +304,7 @@ export function songFromTrack(score, track, { order, sync = null, title }) {
     title: many ? `${name}, ${track.name}` : name,
     artist: score.artist || score.words || '',
     instrument: strings === 4 && Math.min(...track.tuning) >= 48 ? 'ukulele' : 'guitar',
+    sound: track.sound,
     tuning: track.tuning,
     capo: track.staff.capo,
     key: track.staff.bars[0].keySignature,

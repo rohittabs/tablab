@@ -62,6 +62,17 @@ export const INSTRUMENTS = {
   },
 };
 
+/** What the tab can sound like on each instrument. A new song starts with the first one. */
+export const SOUNDS = {
+  guitar: [
+    { id: 'acoustic', name: 'Acoustic', about: 'Steel strings' },
+    { id: 'classical', name: 'Classical', about: 'Nylon strings' },
+    { id: 'electric', name: 'Electric', about: 'Through a clean amp' },
+    { id: 'distortion', name: 'Distortion', about: 'Electric, amp turned up' },
+  ],
+  ukulele: [{ id: 'ukulele', name: 'Ukulele', about: 'Tenor ukulele' }],
+};
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 /** Note name without octave, for example 64 -> "E". */

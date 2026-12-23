@@ -2,7 +2,7 @@
 // The model is plain JSON so it can be saved, diffed and loaded safely.
 //
 // Song
-//   { format: 'tablab', version: 1, id, title, artist, instrument, tuning: [midi...],
+//   { format: 'tablab', version: 1, id, title, artist, instrument, sound (one of SOUNDS), tuning: [midi...],
 //     capo, key (-7 flats .. 7 sharps), tempo, timeSignature: [num, den], measures: [Measure], backingTrack, created, updated }
 // Measure
 //   { beats: [Beat], timeSignature?: [num, den] (a change that starts here), section?: string }
@@ -23,7 +23,7 @@
 //     A sync point for the measure after the last one is where the song ends.
 
 import { applyBend, isBend } from './bends.js';
-import { DURATIONS, INSTRUMENTS, LAST_FRET, MAX_TEMPO, MIN_TEMPO, TS_DENOMINATORS, WHOLE } from './constants.js';
+import { DURATIONS, INSTRUMENTS, LAST_FRET, MAX_TEMPO, MIN_TEMPO, SOUNDS, TS_DENOMINATORS, WHOLE } from './constants.js';
 
 export const FORMAT = 'tablab';
 export const VERSION = 1;
@@ -47,7 +47,10 @@ export function createMeasure(duration = 4, dotted = false, triplet = false) {
   return { beats: [createBeat(duration, dotted, triplet)] };
 }
 
-export function createSong({ instrument = 'guitar', tuningId = 'standard', title = 'Untitled', tempo = 100, timeSignature = [4, 4], measures = 1 } = {}) {
+/** The sound that a song on this instrument has: the one asked for, if the instrument has it. */
+export const soundFor = (instrument, id) => (SOUNDS[instrument].find((s) => s.id === id) || SOUNDS[instrument][0]).id;
+
+export function createSong({ instrument = 'guitar', sound, tuningId = 'standard', title = 'Untitled', tempo = 100, timeSignature = [4, 4], measures = 1 } = {}) {
   const inst = INSTRUMENTS[instrument] || INSTRUMENTS.guitar;
   const tuning = (inst.tunings.find((t) => t.id === tuningId) || inst.tunings[0]).notes.slice();
   const now = new Date().toISOString();
@@ -58,6 +61,7 @@ export function createSong({ instrument = 'guitar', tuningId = 'standard', title
     title,
     artist: '',
     instrument: inst.id,
+    sound: soundFor(inst.id, sound),
     tuning,
     capo: 0,
     key: 0,
@@ -255,6 +259,7 @@ export function normalizeSong(raw) {
     title: str(raw.title, 120, 'Untitled').trim() || 'Untitled',
     artist: str(raw.artist, 120).trim(),
     instrument,
+    sound: soundFor(instrument, raw.sound),
     tuning,
     capo: int(raw.capo, 0, 12, 0),
     key: int(raw.key, -7, 7, 0),

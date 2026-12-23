@@ -57,10 +57,11 @@ function bar(beats, extra = {}) {
   return { beats: beats.map(beat), ...extra };
 }
 
-function song({ id, title, artist, instrument, tempo, measures }) {
-  const s = createSong({ instrument, title, tempo });
+function song({ id, title, artist, instrument, sound, key = 0, tempo, measures }) {
+  const s = createSong({ instrument, sound, title, tempo });
   s.id = id;
   s.artist = artist;
+  s.key = key;
   s.created = s.updated = '2026-11-21T12:00:00.000Z';
   s.measures = measures;
   const checked = normalizeSong(JSON.parse(JSON.stringify(s)));
@@ -137,6 +138,8 @@ const riff = song({
   title: 'Power Chord Riff',
   artist: 'TabLab example',
   instrument: 'guitar',
+  sound: 'distortion',
+  key: 1,
   tempo: 112,
   measures: [
     riffA({ section: 'Riff' }),

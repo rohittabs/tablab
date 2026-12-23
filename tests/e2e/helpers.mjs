@@ -182,8 +182,9 @@ export async function listenIn(page) {
   return async () => {
     const { frame, rate, data } = await page.evaluate(() => {
       const parts = window.__tape;
-      const all = new Float32Array(parts.length * 256);
-      parts.forEach((p, i) => all.set(p.both, i * 256));
+      const from = parts[0].frame;
+      const all = new Float32Array((parts.at(-1).frame - from) * 2 + 256);
+      for (const p of parts) all.set(p.both, (p.frame - from) * 2); // a busy computer can leave some out
       let text = '';
       const bytes = new Uint8Array(all.buffer);
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));

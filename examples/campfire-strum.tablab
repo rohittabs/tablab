@@ -5,6 +5,7 @@
  "title": "Campfire Strum",
  "artist": "TabLab example",
  "instrument": "ukulele",
+ "sound": "ukulele",
  "tuning": [
   69,
   64,

@@ -222,6 +222,29 @@ export function ringOf(song, timeline, m, b, note) {
   return { ticks, end };
 }
 
+/**
+ * How long a string goes on sounding, in ticks. In a picked chord the fingers stay where they are, so a string
+ * rings on under the notes that follow on other strings, though the tab only gives it the length of its own beat.
+ * It is damped by a rest, a palm mute, the bar line (where the chord mostly changes), a hand that has to
+ * move, and a note so close to it that the two would clash. In a run along a string nothing rings on.
+ */
+function ringOn(song, timeline, m, b, note, ticks, end) {
+  if (note.bend || note.dead || end.note.slide || end.note.hammer) return ticks;
+  if (song.measures[m].beats[b].palmMute || previousNote(song, m, b, note.string)) return ticks;
+  const midi = soundingPitch(song, note);
+  const { beats } = song.measures[end.m];
+  const at = timeline.measures[end.m].beats;
+  const stops = (beat) => {
+    if (!beat.notes.length || beat.palmMute || beat.notes.length > 3) return true;
+    return beat.notes.some((n) => {
+      const apart = Math.abs(soundingPitch(song, n) - midi);
+      return n.string === note.string || n.dead || apart === 1 || apart === 2 || apart === 13 || (n.fret > 0 && note.fret > 0 && Math.abs(n.fret - note.fret) > 4);
+    });
+  };
+  for (let i = end.b + 1; i < beats.length && !stops(beats[i]); i++) ticks += at[i].length;
+  return ticks;
+}
+
 const HARMONIC_OFFSETS = { 12: 12, 24: 24, 7: 19, 19: 19, 5: 24, 4: 28, 9: 28, 16: 28, 3: 31 };
 
 /** Pitch that a note sounds, including harmonics and capo. */
@@ -267,8 +290,10 @@ export function buildEvents(song, timeline, fromTick = 0, toTick = Infinity) {
           string: note.string,
           midi: soundingPitch(song, note),
           ticks,
+          ring: ringOn(song, timeline, mt.index, bi, note, ticks, end),
           velocity: note.ghost ? 0.38 : 0.82,
           legato: !!(prev && (prev.note.hammer || prev.note.slide)),
+          slid: !!(prev && prev.note.slide),
           strumIndex: beat.strum ? idx : 0,
         };
         if (beat.palmMute) ev.muted = true;
