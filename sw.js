@@ -1,7 +1,10 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v7';
+// The version of TabLab. The pages have it in the address of every script and style sheet (js/main.js?v=7), so that
+// they never start with files of two versions. `node tools/version.mjs` changes it everywhere.
+const VERSION = 7;
+const CACHE = `tablab-v${VERSION}`;
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -85,6 +88,9 @@ const CORE = [
   'examples/power-chord-riff.tablab',
 ];
 
+/** The address that the pages use for a file. */
+const address = (file) => (/^(css|js)\/|\.mjs$/.test(file) ? `${file}?v=${VERSION}` : file);
+
 /**
  * The same request, but always checked with the server. GitHub Pages lets browsers use a file for ten minutes
  * without asking, and just after an update that would mix old files with new ones.
@@ -101,7 +107,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(CORE.map(fresh)))
+      .then((cache) => cache.addAll(CORE.map((file) => fresh(address(file)))))
       .then(() => self.skipWaiting()),
   );
 });

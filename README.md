@@ -122,6 +122,8 @@ The repository includes a workflow that publishes the app every time `main` chan
 3. Under **Build and deployment**, set **Source** to **GitHub Actions**. (**Deploy from a branch**, with `main` and `/ (root)`, works too: GitHub then publishes the files exactly as they are in the branch.)
 4. Push a commit (or run the **Deploy to GitHub Pages** workflow from the **Actions** tab). The site appears at `https://<your-user-name>.github.io/<repository-name>/`.
 
+Run `node tools/version.mjs` before you publish a change. It puts a new version into the address of every script and style sheet (`js/main.js?v=8`). GitHub Pages lets a browser use a file again for ten minutes without asking, so without a new address, a page that was open just before the update could start with some old files and some new ones. After adding or removing a script, run it with the number you have (`node tools/version.mjs 8`): the unit tests say so if you forget.
+
 ## Tests
 
 ```sh
@@ -131,7 +133,7 @@ TABLAB_LOOK=stage npm run test:e2e    # the same in another theme: stage or retr
 TABLAB_BROWSER=webkit npm run test:e2e    # the same in another browser: webkit (Safari's engine) or firefox
 ```
 
-The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), that every sound is in tune and on time, loading a backing track, finding its tempo, dragging bar lines, that the recording and the tab sound together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes with their symbols.
+The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), that every sound is in tune and on time, loading a backing track, finding its tempo, dragging bar lines, that the recording and the tab sound together, the layout on phones, printing, the notation view, key signatures, custom tunings, the themes with their symbols, and that one reload brings a whole update.
 
 ## Browser support
 
@@ -163,7 +165,7 @@ examples/             example songs
 vendor/               alphaTab, which reads Guitar Pro files, and Signalsmith Stretch, which stretches backing tracks
 assets/               logo, app icons, pictures of the themes, the sounds, and the fonts with their licenses
 tests/                unit tests and browser tests
-tools/                local server, and what made the examples, the sounds, the music symbols and the images
+tools/                local server, the version number, and what made the examples, the sounds, the music symbols and the images
 ```
 
 ## License

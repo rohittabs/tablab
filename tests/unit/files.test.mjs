@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizeSong } from '../../js/core/model.js';
 import { buildTimeline } from '../../js/core/timing.js';
 import { ICONS } from '../../js/ui/icons.js';
+import { currentVersion, withVersion } from '../../tools/version.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -40,7 +41,7 @@ test('every local file the pages and the manifest point to exists', () => {
   assert.deepEqual(PAGES.sort(), ['about.html', 'index.html', 'slides.html']);
   for (const page of PAGES) {
     const html = read(page);
-    const refs = [...html.matchAll(/(?:src|href|content)="([^"#:]+\.(?:js|css|svg|png|webmanifest|html))"/g)].map((m) => m[1]);
+    const refs = [...html.matchAll(/(?:src|href|content)="([^"#:?]+\.(?:js|css|svg|png|webmanifest|html))(?:\?v=\d+)?"/g)].map((m) => m[1]);
     assert.ok(refs.length >= 5, page);
     for (const r of refs) assert.ok(existsSync(join(ROOT, r)), `${page} points to ${r}, which does not exist`);
     // Link previews need full addresses; they must still point at files in this repository.
@@ -50,6 +51,21 @@ test('every local file the pages and the manifest point to exists', () => {
   }
   const manifest = JSON.parse(read('manifest.webmanifest'));
   for (const icon of manifest.icons) assert.ok(existsSync(join(ROOT, icon.src)), `manifest icon ${icon.src} is missing`);
+});
+
+test('every script and style sheet has the version of sw.js in its address', () => {
+  const version = currentVersion();
+  assert.ok(version >= 7);
+  for (const [name, text] of withVersion(version)) assert.ok(read(name) === text, `${name} is out of step: run "node tools/version.mjs ${version}"`);
+  for (const page of PAGES) {
+    const html = read(page);
+    assert.deepEqual([...html.matchAll(/(?:src|href)="((?:css|js)\/[^"]*)"/g)].map((m) => m[1]).filter((url) => !url.endsWith(`?v=${version}`)), [], page);
+    const { imports } = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]);
+    for (const [from, to] of Object.entries(imports)) {
+      assert.equal(to, `${from}?v=${version}`, page);
+      assert.ok(existsSync(join(ROOT, from)), `${page} knows an address for ${from}, which does not exist`);
+    }
+  }
 });
 
 test('every page works offline and is published', () => {

@@ -344,7 +344,7 @@ describe('offline', () => {
   it('opens both pages without a connection once TabLab has been visited', async () => {
     const app = await env.open({ query: '' });
     await app.evaluate(() => navigator.serviceWorker.ready);
-    await app.waitForFunction(async () => !!(await caches.match('about.html')) && !!(await caches.match('js/tour.js')) && !!(await caches.match('css/tour.css')));
+    await app.waitForFunction(async () => (await Promise.all(['about.html', 'js/tour.js', 'css/tour.css'].map((file) => caches.match(file, { ignoreSearch: true })))).every(Boolean));
     await env.connect(false);
     try {
       for (const path of PAGES) {
