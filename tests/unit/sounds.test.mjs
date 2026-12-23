@@ -104,7 +104,7 @@ test('the strings of a picked chord ring on, and the notes of a run do not', () 
   assert.deepEqual(played('4:3 3:2 2:0 1:1 0:0 1:1 2:0 3:2', { palmMute: true }), new Array(8).fill(1));
 });
 
-test('recordings that cannot be fetched are an error, and are asked for again the next time', async () => {
+test('recordings that cannot be fetched are an error after a second try, and are asked for again the next time', async () => {
   // Being offline shows sooner than the first sound is worked out, so here that takes a while.
   const node = () => ({ connect: (to) => to, start() {} });
   const silence = (channels, length) => ({ getChannelData: () => new Float32Array(length) });
@@ -117,12 +117,20 @@ test('recordings that cannot be fetched are an error, and are asked for again th
   };
   try {
     const { loadSound } = await import('../../js/audio/sounds.js?offline');
+    let asked = 0;
     globalThis.fetch = async () => {
+      asked++;
       throw new TypeError('no connection');
     };
     await assert.rejects(loadSound('acoustic'), /no connection/);
-    globalThis.fetch = async () => ({ ok: false, status: 404 });
+    assert.equal(asked, 2);
+    // The connection is lost halfway, and there again a moment later.
+    const cut = async () => {
+      throw new TypeError('the download was cut short');
+    };
+    globalThis.fetch = async () => (asked++ === 2 ? { ok: true, arrayBuffer: cut } : { ok: false, status: 404 });
     await assert.rejects(loadSound('acoustic'), /404/);
+    assert.equal(asked, 4);
   } finally {
     Object.assign(globalThis, { fetch, OfflineAudioContext });
   }

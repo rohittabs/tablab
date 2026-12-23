@@ -9,6 +9,7 @@ const RATE = 44100; // of the files
 const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
 const OPEN = [64, 59, 55, 50, 45, 40]; // the strings of the recorded guitars, as SOUNDMAP counts them
 const STEP = 0.05; // seconds between two points of a note's level curve
+const RETRY = 0.3; // seconds before a download that failed is tried once more
 
 /**
  * What the sounds are made of.
@@ -162,10 +163,21 @@ export async function loadSound(id) {
   return notes;
 }
 
+async function download(file, tries = 2) {
+  try {
+    const res = await fetch(new URL(`../../assets/sounds/${file}.mp3`, import.meta.url));
+    if (!res.ok) throw new Error(`assets/sounds/${file}.mp3: ${res.status}`);
+    return await res.arrayBuffer();
+  } catch (e) {
+    // Safari cuts a download short when a new version of TabLab takes over from the old one.
+    if (tries === 1) throw e;
+    await new Promise((done) => setTimeout(done, RETRY * 1000));
+    return download(file, tries - 1);
+  }
+}
+
 async function getNotes(file) {
-  const res = await fetch(new URL(`../../assets/sounds/${file}.mp3`, import.meta.url));
-  if (!res.ok) throw new Error(`assets/sounds/${file}.mp3: ${res.status}`);
-  const bytes = await res.arrayBuffer();
+  const bytes = await download(file);
   const ctx = new Offline(1, 1, RATE); // works before the first tap, and leaves the sample rate as it is
   const all = await new Promise((resolve, reject) => {
     const promise = ctx.decodeAudioData(bytes, resolve, reject);
