@@ -1,6 +1,6 @@
 // Browser tests for the notation view, key signatures, capo and custom tunings.
 
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { newSong, setup, song } from './helpers.mjs';
 
@@ -8,6 +8,7 @@ let env;
 before(async () => {
   env = await setup();
 });
+afterEach(() => env.closePages());
 after(async () => {
   await env.close();
 });

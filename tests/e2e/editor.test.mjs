@@ -218,9 +218,8 @@ describe('ukulele and song settings', () => {
     let s = await song(page);
     assert.equal(s.instrument, 'ukulele');
     assert.deepEqual(s.tuning, [69, 64, 60, 67]);
-    // Four string lines are drawn.
-    const lines = await page.locator('#systems svg.tl-system').first().locator('.tl-string').count();
-    assert.equal(lines, 4);
+    // Four string lines are drawn, on the next frame.
+    await page.waitForFunction(() => document.querySelector('#systems svg.tl-system').querySelectorAll('.tl-string').length === 4);
     // The cursor stops at string 4.
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
     assert.equal((await cursor(page)).s, 3);

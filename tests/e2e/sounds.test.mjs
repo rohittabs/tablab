@@ -184,13 +184,14 @@ describe('the sounds', () => {
     await page.reload();
     await page.evaluate(() => window.tablab.ready);
     assert.equal(await page.evaluate(() => window.tablab.engine.getSound()), true);
-    env.connect(false);
+    await page.waitForFunction(async () => !!(await caches.match('assets/sounds/acoustic.mp3')));
+    await env.connect(false);
     try {
       await page.reload();
       await page.evaluate(() => window.tablab.ready);
       assert.equal(await page.evaluate(() => window.tablab.engine.getSound()), true, 'the acoustic guitar');
     } finally {
-      env.connect(true);
+      await env.connect(true);
     }
     assert.deepEqual(page.errors, []);
     await page.context().close();

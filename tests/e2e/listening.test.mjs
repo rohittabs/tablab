@@ -2,7 +2,7 @@
 // These tests use the riff that showed what goes wrong without that: the tab is at 60 BPM, and the recording
 // was made at 90 (see ../recordings.mjs).
 
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareAttacks, heardTrack, listenIn, loadRecording, setup, song, wav } from './helpers.mjs';
 import { perform, riffSong } from '../recordings.mjs';
@@ -15,6 +15,7 @@ let env;
 before(async () => {
   env = await setup();
 });
+afterEach(() => env.closePages());
 after(async () => {
   await env.close();
 });

@@ -1,7 +1,7 @@
 // Browser tests for the themes: choosing one, playing and writing in On Stage and Retro, the signs of the tab in
 // them, phones, and what every theme has: Open, the sounds and the Loop section.
 
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { newSong, openLibrary, setup, song } from './helpers.mjs';
 import { symbols } from '../symbols.mjs';
@@ -10,6 +10,7 @@ let env;
 before(async () => {
   env = await setup();
 });
+afterEach(() => env.closePages());
 after(async () => {
   await env.close();
 });
@@ -245,7 +246,9 @@ for (const look of ['stage', 'retro']) {
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.reload();
       await page.evaluate(() => window.tablab.ready);
-      env.connect(false);
+      await page.evaluate(() => window.tablab.engine.getSound());
+      await page.waitForFunction(async () => !!(await caches.match('assets/sounds/acoustic.mp3')));
+      await env.connect(false);
       try {
         await choose(page, look);
         await page.reload();
@@ -256,7 +259,7 @@ for (const look of ['stage', 'retro']) {
         await playing(page);
         assert.deepEqual(page.errors, []);
       } finally {
-        env.connect(true);
+        await env.connect(true);
       }
     });
   });

@@ -13,10 +13,7 @@ export const BROWSER = process.env.TABLAB_BROWSER || 'chromium';
 
 export async function setup() {
   const server = await startServer(0);
-  const port = server.address().port;
-  let connected = true;
-  const [answer] = server.listeners('request');
-  server.removeAllListeners('request').on('request', (req, res) => (connected ? answer(req, res) : req.socket.destroy()));
+  const { address, port } = server.address();
   const options = {};
   if (BROWSER === 'chromium') {
     options.args = (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean);
@@ -27,9 +24,24 @@ export async function setup() {
   return {
     base,
     browser,
-    /** Take the connection away, or give it back. (Playwright's own way of doing it goes past the service worker in WebKit.) */
-    connect(on) {
-      connected = on;
+    /**
+     * Take the connection away, or give it back: nobody answers at the server's address meanwhile.
+     * (Playwright's own way of doing it goes past the service worker in WebKit, and WebKit on Linux can crash when
+     * a request is accepted and then dropped.)
+     */
+    async connect(on) {
+      if (on === server.listening) return;
+      if (on) await new Promise((r) => server.listen(port, address, r));
+      else {
+        await new Promise((r) => {
+          server.close(r);
+          server.closeAllConnections();
+        });
+      }
+    },
+    /** Close every page that is open: a theme goes on drawing for as long as its page is there. */
+    async closePages() {
+      await Promise.all(browser.contexts().map((context) => context.close()));
     },
     async close() {
       await browser.close();
