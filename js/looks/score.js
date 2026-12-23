@@ -34,6 +34,26 @@ export function unroll(list, from, to, loop) {
   return out;
 }
 
+/**
+ * The same for stretches of the song, items with a start `t` and a length `d`: the [start, end] of each one
+ * that is in view. It may have begun before `from`, and the edges of the loop cut it off.
+ */
+export function unrollSpans(list, from, to, loop) {
+  const out = [];
+  const add = (a, b, shift) => {
+    for (const { t, d } of list) {
+      const [start, end] = [Math.max(a, t) + shift, Math.min(b, t + d) + shift];
+      if (end - start > 1e-6 && start < to) out.push([start, end]);
+    }
+  };
+  if (!loop) add(from, Infinity, 0);
+  else {
+    const len = loop[1] - loop[0];
+    for (let shift = 0; loop[0] + shift < to; shift += len) add(Math.max(loop[0], from - shift), loop[1], shift);
+  }
+  return out;
+}
+
 /** Index of the last item that starts at or before t, or -1. Items are in time order. */
 export function lastAt(list, t) {
   let lo = -1;
@@ -50,9 +70,10 @@ export function lastAt(list, t) {
 export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 / d);
 
 /**
- * { bars: [{ t, d, unit, beat }], groups: [{ t, d, m, b, notes, strum }], labels: [{ t, d, text }],
- *   marks: [{ t, name }], by: notes of each string, length, strings, names }
- * A bar has the length of one beat (`unit`) and how many beats came before it (`beat`).
+ * { bars: [{ t, d, n, ts, unit, beat }], groups: [{ t, d, m, b, notes, strum }], rests: [{ t, d, duration, dotted }],
+ *   mutes: [{ t, d }], labels: [{ t, d, text }], marks: [{ t, name }], by: notes of each string, length, strings, names }
+ * A bar has its number `n`, its time signature `ts` where that is new (else null), the length of one beat
+ * (`unit`) and how many beats came before it (`beat`). `mutes` are the stretches played with a palm mute.
  * A note is { t, d, s, f, text, bend, prebend, release, to, toFret, hammer, pull, soft, muted, dead, vibrato, ghost,
  * harmonic }, where `to` is which way it slides (1 up, -1 down) and `toFret` the fret it slides to (null when it
  * slides out), `hammer` joins it to the next note on its string without picking (a hammer-on, or a pull-off when
@@ -60,12 +81,16 @@ export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 /
  */
 export function playScore(song, timeline) {
   let beats = 0;
-  const bars = timeline.measures.map((mt) => {
-    const bar = { t: mt.start / TPQ, d: mt.length / TPQ, unit: beatUnit(mt.ts), beat: beats };
+  const bars = timeline.measures.map((mt, i) => {
+    const same = i > 0 && timeline.measures[i - 1].ts.join() === mt.ts.join();
+    const bar = { t: mt.start / TPQ, d: mt.length / TPQ, n: i + 1, ts: same ? null : mt.ts, unit: beatUnit(mt.ts), beat: beats };
     beats += bar.d / bar.unit;
     return bar;
   });
   const groups = [];
+  const rests = [];
+  const mutes = [];
+  let muted = null; // the stretch of palm muted beats that is still going on
   const labels = [];
   const marks = [];
   const by = song.tuning.map(() => []);
@@ -76,6 +101,10 @@ export function playScore(song, timeline) {
       const t = pos.start / TPQ;
       const d = pos.length / TPQ;
       if (beat.text) labels.push({ t, d, text: beat.text });
+      if (!beat.notes.length) rests.push({ t, d, duration: beat.duration, dotted: !!beat.dotted });
+      if (!beat.palmMute) muted = null;
+      else if (muted) muted.d = t + d - muted.t;
+      else mutes.push((muted = { t, d }));
       // Where a note goes at its end: which way it slides, and whether it joins the next one.
       const leads = (n) => {
         const next = n.slide || n.hammer ? connectedNote(song, m, b, n.string) : null;
@@ -122,6 +151,8 @@ export function playScore(song, timeline) {
   return {
     bars,
     groups,
+    rests,
+    mutes,
     labels,
     marks,
     by,
@@ -131,6 +162,14 @@ export function playScore(song, timeline) {
   };
 }
 
+/** How far a bend goes at its top, in string gaps. */
+export const bendHeight = (n) => Math.min(4, n.bend) * 0.38;
+
+const climb = (sec) => clamp(0.2 / sec, 0.16, 0.45);
+
+/** When a bend gets to its top, as a part (0 to 1) of a note that lasts `sec` seconds. */
+export const bendTop = (n, sec) => (n.prebend ? 0 : 0.06 + climb(sec));
+
 /**
  * How far a note pushes its string sideways, in string gaps, at u (0 to 1) through a note that lasts
  * `sec` seconds: up for a bend and back down when it is released, to and fro for vibrato. A slide moves
@@ -139,9 +178,9 @@ export function playScore(song, timeline) {
 export function rise(n, u, sec) {
   let y = 0;
   if (n.bend) {
-    const up = n.prebend ? 1 : ease((u - 0.06) / clamp(0.2 / sec, 0.16, 0.45));
+    const up = n.prebend ? 1 : ease((u - 0.06) / climb(sec));
     const down = n.release ? ease((u - 0.52) / clamp(0.3 / sec, 0.16, 0.34)) : 0;
-    y += Math.min(4, n.bend) * 0.38 * up * (1 - down);
+    y += bendHeight(n) * up * (1 - down);
   }
   if (n.vibrato) y += (n.bend ? 0.14 : 0.19) * Math.sin(2 * Math.PI * 5.4 * u * sec) * ease((u - 0.1) / 0.3);
   return y;

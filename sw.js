@@ -1,7 +1,7 @@
 // Service worker: lets TabLab open without an internet connection after the first visit.
 // Network first, so a new version shows up straight away; the saved copy is used when offline.
 
-const CACHE = 'tablab-v6';
+const CACHE = 'tablab-v7';
 
 // Everything the app needs to start. Keep in sync with the files in the repository
 // (tests/unit/files.test.mjs checks that each one exists).
@@ -43,12 +43,14 @@ const CORE = [
   'js/looks/retro-pedals.js',
   'js/looks/retro-pick.js',
   'js/looks/retro-rug.js',
+  'js/looks/retro-signs.js',
   'js/looks/retro.js',
   'js/looks/scenery.js',
   'js/looks/score.js',
   'js/looks/stage-crowd.js',
   'js/looks/stage-fx.js',
   'js/looks/stage-lights.js',
+  'js/looks/stage-signs.js',
   'js/looks/stage-strings.js',
   'js/looks/stage-strip.js',
   'js/looks/stage.js',

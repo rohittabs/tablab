@@ -1,30 +1,70 @@
 // On Stage: the strings, and the notes that fly in along them to the place where they are played.
 
-import { SLIDE, clamp, ease, lastAt, legatoLetter, lerp, rise, slideFret, swing, unroll } from './score.js';
+import { bendLabel } from '../core/bends.js';
+import { SLIDE, bendHeight, bendTop, clamp, lastAt, legatoLetter, lerp, rise, slideFret, swing, unroll } from './score.js';
 import { css } from './palettes.js';
-
-const NUMBERS = '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif';
-const MARKER = '"Permanent Marker", "Marker Felt", "Comic Sans MS", cursive';
-export const numbers = (px) => `700 ${px}px ${NUMBERS}`;
+import { badgeSize, drawBadge, drawBars, drawMutes, drawRest, drawStrum, drawWords, numbers } from './stage-signs.js';
 
 export class Strings {
-  /** Place the strings for a stage of w by h. `head` is the height the top bar covers. */
-  layout(w, h, head, score) {
+  /**
+   * Place the strings for a stage of w by h. `head` is the height the top bar covers, and `tape` how far the
+   * tape with the size of the crowd hangs down over their far end.
+   */
+  layout(w, h, { head, tape = 0 }, score) {
     const n = score.strings;
     this.w = w;
     this.n = n;
-    this.small = w < 700;
+    this.small = w < 700 || h < 400; // small letters
     this.gap = clamp(h * 0.052, 20, 46) * (n === 4 ? 1.35 : 1);
-    const half = (this.gap * (n - 1)) / 2;
-    this.top = Math.max(head + this.gap * 1.6, h * (h < 400 ? 0.42 : 0.36) - half);
-    this.bottom = this.top + half * 2;
-    this.x = Math.round(w * (this.small ? 0.27 : 0.32)); // where the notes are played
+    this.x = Math.round(w * (w < 700 ? 0.27 : 0.32)); // where the notes are played
+    this.nut = w < 700 ? 20 : 36; // where the strings begin, after their names
     // Songs full of quick notes get more room, so their numbers do not overlap.
     const lengths = score.groups.map((q) => q.d).sort((a, b) => a - b);
     const quick = lengths[Math.floor(lengths.length * 0.05)] || 1;
-    this.beat = (this.small ? 118 : clamp(w * 0.15, 150, 210)) * clamp(0.25 / quick, 1, 2);
+    this.beat = (w < 700 ? 118 : clamp(w * 0.15, 150, 210)) * clamp(0.25 / quick, 1, 2);
     this.r = Math.min(this.gap * 0.47, 21, this.beat * Math.max(quick, 0.125) * 0.5);
     this.r = Math.max(this.r, 9);
+    this._rows(h, head, tape, score);
+  }
+
+  /** The rows from top to bottom: chord names, strings, strum arrows, palm mutes and the parts of the song. */
+  _rows(h, head, tape, score) {
+    const { gap, r, small } = this;
+    // Bends, H and P on the highest strings reach over them. A chord name in the same place makes room.
+    const { labels, groups } = score;
+    let reach = 0;
+    let clash = 0;
+    for (const n of groups.flatMap((q) => q.notes)) {
+      const up = this._reach(n) - n.s * gap;
+      reach = Math.max(reach, up);
+      if (up > clash && labels.some((l) => n.t < l.t + l.d + 0.4 && n.t + n.d > l.t - 0.4)) clash = up;
+    }
+    const line = small ? 12 : 17; // half a line of chord names
+    const over = Math.max(gap * 0.95 + (small ? 0 : 4), clash + line);
+    // P.M. shares the row of the strum arrows, unless one of them stands where the letters go.
+    const strums = groups.filter((q) => q.strum);
+    const tight = score.mutes.some((m) => {
+      const before = strums[lastAt(strums, m.t - 1e-3)];
+      return before && (m.t - before.t) * this.beat < r * 3.6 + 14;
+    });
+    const under = gap * (tight ? 2.8 : 2);
+    const deep = gap * (this.n - 1);
+    const room = Math.max(gap * 1.6, reach + 4, clash ? over + line : 0);
+    const best = Math.max(head + room, h * (h < 400 ? 0.42 : 0.36) - deep / 2);
+    this.top = Math.max(head + gap * 1.6, tape + r * 1.4, Math.min(best, h - deep - under - 14));
+    this.bottom = this.top + deep;
+    this.labelY = this.top - over;
+    this.strumY = this.bottom + gap * 0.95;
+    this.muteY = this.strumY + (tight ? gap * 0.8 : 0);
+    this.markY = this.bottom + under;
+    this.parts = this.markY + 11 < h; // a very low stage has no room for their names
+  }
+
+  /** How high the signs of a note reach over its string, in pixels. */
+  _reach(n) {
+    const { gap, r } = this;
+    if (n.bend) return bendHeight(n) * gap + r * 1.18 + badgeSize(r) * 2 + 3;
+    return n.hammer ? r * 1.83 + badgeSize(r) * 1.35 : 0;
   }
 
   y(s) {
@@ -42,19 +82,28 @@ export class Strings {
     this.s = s;
     const { t, live, score, loop, rate } = s;
     const to = t + (this.w - this.x) / this.beat + 0.5;
-    this.now = null;
-    if (live) {
-      const q = score.groups[lastAt(score.groups, t)];
-      if (q && q.t >= s.from - 1e-6 && t < q.t + q.d && (!loop || q.t >= loop[0] - 1e-6)) this.now = q;
-    }
-    const coming = unroll(score.groups, live ? t + 1e-5 : t, to, loop);
-    const shown = this.now ? [[this.now, this.now.t], ...coming] : coming;
+    const on = (list) => {
+      const item = live ? list[lastAt(list, t)] : null;
+      return item && item.t >= s.from - 1e-6 && t < item.t + item.d && (!loop || item.t >= loop[0] - 1e-6) ? item : null;
+    };
+    this.now = on(score.groups);
+    const rest = this.now ? null : on(score.rests);
+    const from = live ? t + 1e-5 : t;
+    const shown = unroll(score.groups, from, to, loop);
+    const rests = unroll(score.rests, from, to, loop);
+    // What is at the line fades as the next note or rest gets there.
+    const next = Math.min(...[shown, rests].map((list) => list.find(([, at]) => at > t + 1e-5)?.[1] ?? 1e9));
+    this.leave = clamp((this.along(next) - this.x - this.r * 0.7) / (this.r * 1.5), 0, 1);
+    if (this.now) shown.unshift([this.now, this.now.t]);
+    if (rest) rests.unshift([rest, rest.t]);
     this._spot(g);
     this._strings(g, rate);
-    this._bars(g, unroll(score.bars, t + 0.04, to, loop));
+    drawBars(g, this, to);
+    drawMutes(g, this, to, shown.filter(([q]) => q.strum).map(([, at]) => this.along(at)));
     for (const [q, at] of shown) this._tails(g, q, at, rate);
+    for (const [item, at] of rests) drawRest(g, this, item, Math.max(this.x, this.along(at)), item === rest ? this.leave : this._far(at));
     this._notes(g, shown, rate);
-    this._words(g, unroll(score.labels, t - 0.001, to, loop), unroll(score.marks, t - 0.001, to, loop));
+    drawWords(g, this, to);
     g.globalAlpha = 0.95;
     g.fillStyle = s.room.line;
     g.fillRect(this.x - 1, this.top - this.gap * 0.52, 2, this.gap * 0.2);
@@ -62,8 +111,14 @@ export class Strings {
     g.globalAlpha = 1;
   }
 
-  _x(t) {
+  /** Where time t is along the strings. */
+  along(t) {
     return this.x + (t - this.s.t) * this.beat;
+  }
+
+  /** Notes and rests fade in from the side of the stage. */
+  _far(at) {
+    return clamp((this.w - this.along(at)) / 50, 0, 1);
   }
 
   /** How far a sounding note pushes its string, in pixels. */
@@ -97,9 +152,12 @@ export class Strings {
 
   _strings(g, rate) {
     const { room, score, t, live, loop, from, calm, time } = this.s;
-    const { x, w, gap, beat } = this;
+    const { x, w, gap, beat, nut } = this;
     g.lineCap = 'butt';
     g.strokeStyle = g.fillStyle = room.line;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = numbers(this.small ? 14 : 18);
     for (let s = 0; s < this.n; s++) {
       const y = this.y(s);
       const weight = this.n === 4 ? 2 : 1.3 + s * 0.42;
@@ -108,6 +166,8 @@ export class Strings {
       const last = live ? score.by[s][lastAt(score.by[s], t)] : null;
       const played = last && last.t >= Math.max(from, loop ? loop[0] : 0) - 1e-6;
       const a = played && !calm ? swing(score.by[s], t, rate) * gap * 0.92 : 0;
+      g.globalAlpha = 0.6;
+      g.fillText(score.names[s], nut / 2, y);
       g.lineWidth = weight;
       g.globalAlpha = 0.92;
       g.beginPath();
@@ -117,7 +177,7 @@ export class Strings {
       g.stroke();
       if (a < 0.7) {
         g.beginPath();
-        g.moveTo(0, y);
+        g.moveTo(nut, y);
         g.lineTo(x, y + dy);
         g.stroke();
         continue;
@@ -125,12 +185,12 @@ export class Strings {
       // A long exposure of the string: bright at the edges where it turns, thin in the middle.
       const at = (u, k) => y + dy * u + Math.sin(Math.PI * Math.pow(u, 0.9)) * a * k;
       const curve = (k) => {
-        for (let i = 0; i <= 40; i++) g.lineTo((i / 40) * x, at(i / 40, k));
+        for (let i = 0; i <= 40; i++) g.lineTo(lerp(nut, x, i / 40), at(i / 40, k));
       };
       g.globalAlpha = 0.1 + 0.08 * Math.min(1, a / gap);
       g.beginPath();
       curve(1);
-      for (let i = 40; i >= 0; i--) g.lineTo((i / 40) * x, at(i / 40, -1));
+      for (let i = 40; i >= 0; i--) g.lineTo(lerp(nut, x, i / 40), at(i / 40, -1));
       g.fill();
       for (const k of [-1, -0.82, -0.5, 0.5, 0.82, 1, Math.sin(time * 0.07 + s * 2)]) {
         const edge = Math.abs(k) === 1;
@@ -143,12 +203,6 @@ export class Strings {
     }
   }
 
-  _bars(g, bars) {
-    g.globalAlpha = 0.4;
-    g.fillStyle = this.s.room.line;
-    for (const [, at] of bars) g.fillRect(this._x(at) - this.r - 5, this.top, 1.5, this.bottom - this.top);
-  }
-
   /** How long each note lasts, and the path it takes when it bends or shakes. */
   _tails(g, q, at, rate) {
     const { gap, beat, x } = this;
@@ -158,21 +212,34 @@ export class Strings {
     for (const n of q.notes) {
       if (n.dead) continue;
       g.globalAlpha = on ? 0.95 : 0.34;
-      const start = this._x(at);
+      const start = this.along(at);
       const x0 = Math.max(x, start);
-      const x1 = this._x(at + (n.muted ? Math.min(n.d, 0.16) : n.d * 0.94));
+      const x1 = this.along(at + (n.muted ? Math.min(n.d, 0.16) : n.d * 0.94));
       if (x1 - x0 < 3) continue;
       const steps = n.bend || n.vibrato ? 34 : 1;
       g.lineWidth = gap * 0.3;
       g.beginPath();
+      if (n.prebend && start > x) g.moveTo(start, this.y(n.s)); // bent before it is picked: straight up
       for (let i = 0; i <= steps; i++) {
         const px = lerp(x0, x1, i / steps);
         g.lineTo(px, this.y(n.s) - (steps > 1 ? rise(n, clamp((px - start) / (n.d * beat), 0, 1), n.d / rate) * gap : 0));
       }
       g.stroke();
-      if (n.hammer) this._legato(g, n, start, this._x(at + n.d));
+      if (n.bend) this._bend(g, n, start, n.d / rate);
+      if (n.hammer) this._legato(g, n, start, this.along(at + n.d));
       if (n.to) this._slide(g, n, at);
     }
+  }
+
+  /** How far a bend goes, as tab writes it (full, ½), over its path where the string gets there. */
+  _bend(g, n, start, sec) {
+    const { gap, r, x } = this;
+    const top = start + bendTop(n, sec) * n.d * this.beat;
+    if (top < x - r * 2) return;
+    // At the line the fret number has gone up with the string, so the sign sits higher there.
+    const near = clamp(1 - (top - x) / (r * 2.6), 0, 1);
+    const y = this.y(n.s) - bendHeight(n) * gap - lerp(gap * 0.15, r * 1.18, near) - badgeSize(r) - 3;
+    drawBadge(g, this, Math.max(x, top), y, bendLabel(n.bend), top < x ? clamp(1 - (x - top) / (r * 2), 0, 1) : 1);
   }
 
   /**
@@ -199,20 +266,9 @@ export class Strings {
     for (let i = 0; i <= 24; i++) g.lineTo(...bow(lerp(k0, 1, i / 24)));
     g.stroke();
     // The letter rides the top of the bow until it reaches the line, then stays there until the note ends.
-    const lx = Math.max(x, mid);
     if (mid < x - r * 2) return;
-    const lr = Math.max(10, r * 0.72);
-    const ly = y - lift * 0.5 - lr * 0.35; // sitting on top of the bow
-    g.globalAlpha = mid < x ? clamp(1 - (x - mid) / (r * 2), 0, 1) : 1;
-    g.fillStyle = this.s.room.disc;
-    g.beginPath();
-    g.arc(lx, ly, lr, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = this.s.room.num;
-    g.font = numbers(lr * 1.45);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(legatoLetter(n), lx, ly + lr * 0.08);
+    const ly = y - lift * 0.5 - badgeSize(r) * 0.35; // sitting on top of the bow
+    drawBadge(g, this, Math.max(x, mid), ly, legatoLetter(n), mid < x ? clamp(1 - (x - mid) / (r * 2), 0, 1) : 1);
   }
 
   /**
@@ -221,7 +277,7 @@ export class Strings {
    */
   _slide(g, n, at) {
     const { r, x } = this;
-    const px = this._x(at + n.d * (SLIDE[0] + SLIDE[1]) / 2);
+    const px = this.along(at + n.d * (SLIDE[0] + SLIDE[1]) / 2);
     if (px < x - r * 1.5) return;
     const y = this.y(n.s);
     const a = r * 0.95;
@@ -240,33 +296,40 @@ export class Strings {
   }
 
   _notes(g, shown, rate) {
-    const { room, t, live, calm } = this.s;
-    const { x, w, r } = this;
-    const next = shown.find(([, at]) => at > t + 1e-5);
-    const gapAhead = next ? this._x(next[1]) - x : 1e9;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
+    const { t, live, calm } = this.s;
+    const { x, r } = this;
     for (const [q, at] of shown) {
       const on = live && q === this.now && at <= t;
       const age = on ? (t - at) / rate : 0;
-      // Fade in from the side of the stage, and out as the next note arrives.
-      const far = clamp((w - this._x(at)) / 50, 0, 1) * (on ? clamp((gapAhead - r * 0.7) / (r * 1.5), 0, 1) : 1);
+      const seen = on ? this.leave : this._far(at);
       const size = r * (on && !calm ? 1.18 + 0.7 * Math.exp(-age * 11) : 1);
-      for (const n of q.notes) {
-        // While a note slides, its number counts the frets it passes.
-        const text = on && n.to && !n.dead ? String(slideFret(n, clamp((t - at) / n.d, 0, 1))) : n.text;
+      const px = on ? x : this.along(at);
+      const discs = q.notes.map((n) => ({
+        n,
+        px,
+        py: this.y(n.s) + (on ? this._push(n) : 0),
         // A note reached by a hammer-on, pull-off or slide is not picked, so it lands softly.
-        const grow = n.soft ? Math.min(size, r * 1.18) : size;
-        this._disc(g, n, on ? x : this._x(at), this.y(n.s) + (on ? this._push(n) : 0), grow, far * (n.ghost ? 0.62 : n.muted || n.dead ? 0.94 : 1), room, text);
-      }
-      if (q.strum) this._arrow(g, on ? x : this._x(at), this.bottom + this.gap * 0.95, q.strum === 'down' ? 1 : -1, far);
+        r: n.soft ? Math.min(size, r * 1.18) : size,
+        text: this._text(n, on ? clamp((t - at) / n.d, 0, 1) : 0),
+        alpha: seen * (n.ghost ? 0.78 : n.muted || n.dead ? 0.94 : 1),
+      }));
+      // All the numbers of a chord go on top of all its discs, so none of them is covered.
+      for (const disc of discs) this._disc(g, disc);
+      for (const disc of discs) this._number(g, disc);
+      if (q.strum) drawStrum(g, this, px, q.strum, seen);
     }
   }
 
-  _disc(g, n, px, py, r, alpha, room, text = n.text) {
+  /** What is written on a note, `u` (0 to 1) through it: while it slides, its number counts the frets it passes. */
+  _text(n, u) {
+    const text = n.to && !n.dead ? String(slideFret(n, u)) : n.text;
+    return n.ghost && !n.dead ? `(${text})` : text;
+  }
+
+  _disc(g, { n, px, py, r, text, alpha }) {
     const wide = text.length > 1 ? r * 0.42 : 0;
     g.globalAlpha = alpha;
-    g.fillStyle = room.disc;
+    g.fillStyle = this.s.room.disc;
     g.beginPath();
     if (n.harmonic) { // harmonics are diamonds, as in written music
       g.moveTo(px - r * 1.35 - wide, py);
@@ -276,59 +339,14 @@ export class Strings {
       g.closePath();
     } else g.roundRect(px - r - wide, py - r, 2 * (r + wide), 2 * r, r);
     g.fill();
-    g.fillStyle = room.num;
+  }
+
+  _number(g, { n, px, py, r, text, alpha }) {
+    g.globalAlpha = alpha;
+    g.fillStyle = this.s.room.num;
     g.font = numbers(r * (n.harmonic ? 1.25 : 1.5));
-    g.fillText(text, px, py + r * 0.09);
-  }
-
-  _arrow(g, px, py, dir, alpha) {
-    const a = this.r * 0.62;
-    g.globalAlpha = 0.9 * alpha;
-    g.strokeStyle = this.s.room.line;
-    g.lineWidth = Math.max(2, this.r * 0.15);
-    g.lineCap = g.lineJoin = 'round';
-    g.beginPath();
-    g.moveTo(px, py - dir * a);
-    g.lineTo(px, py + dir * a);
-    g.moveTo(px - a * 0.6, py + dir * a * 0.35);
-    g.lineTo(px, py + dir * a);
-    g.lineTo(px + a * 0.6, py + dir * a * 0.35);
-    g.stroke();
-  }
-
-  /** Chord names above the strings, and the names of the parts of the song below them. */
-  _words(g, labels, marks) {
-    const { room, score, t, live } = this.s;
-    g.fillStyle = room.line;
-    g.textBaseline = 'middle';
-    const write = (list, font, y, align, current, end = this.w) => {
-      g.font = font;
-      g.textAlign = align;
-      const edge = (px, text) => px + (g.measureText(text).width + 12) / (align === 'center' ? 2 : 1);
-      let clear = -1e9;
-      if (current) {
-        // The one that is playing stays at the line until the next one pushes it away.
-        const next = list.find(([, at]) => at > t + 1e-5);
-        const room = next ? this._x(next[1]) - this.x - (align === 'center' ? 34 : g.measureText(current).width) : 1e9;
-        g.globalAlpha = clamp(room / 26, 0, 1);
-        g.fillText(current, this.x, y);
-        if (room > 0) clear = edge(this.x, current);
-      }
-      for (const [item, at] of list) {
-        const px = this._x(at);
-        if (live && at <= t + 1e-5) continue;
-        const text = item.text || item.name;
-        const left = align === 'center' ? px - g.measureText(text).width / 2 : px;
-        if (left < clear) continue;
-        g.globalAlpha = clamp((end - px) / 50, 0, 1);
-        g.fillText(text, px, y);
-        clear = edge(px, text);
-      }
-    };
-    const label = live ? score.labels[lastAt(score.labels, t)] : null;
-    write(labels, numbers(this.small ? 20 : 27), this.top - this.gap * 0.95 - (this.small ? 0 : 4), 'center', label && t < label.t + label.d ? label.text : '', this.end);
-    const mark = live ? score.marks[lastAt(score.marks, t)] : null;
-    write(marks, `400 ${this.small ? 19 : 24}px ${MARKER}`, this.bottom + this.gap * 2, 'left', mark ? mark.name : '');
     g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, px, py + r * 0.09);
   }
 }

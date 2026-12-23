@@ -5,15 +5,17 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createBeat, createMeasure, createSong, normalizeSong } from '../../js/core/model.js';
 import { buildTimeline } from '../../js/core/timing.js';
-import { beatAt, feelAt, lastAt, legatoLetter, playScore, rise, slideFret, swing, unroll } from '../../js/looks/score.js';
+import { beatAt, bendHeight, bendTop, feelAt, lastAt, legatoLetter, playScore, rise, slideFret, swing, unroll, unrollSpans } from '../../js/looks/score.js';
 import { PALETTES, paletteKey } from '../../js/looks/palettes.js';
+import { symbols } from '../symbols.mjs';
 
 // The screen draws on a canvas. Cutting a song into lines does not need one, so an empty stand-in will do.
 globalThis.document = { createElement: () => ({ getContext: () => ({ canvas: {} }) }) };
 const { Screen } = await import('../../js/looks/retro-lcd.js');
 
 const dir = new URL('../../examples/', import.meta.url);
-const examples = readdirSync(dir).filter((f) => f.endsWith('.tablab')).map((f) => normalizeSong(JSON.parse(readFileSync(new URL(f, dir)))));
+const every = normalizeSong(symbols());
+const examples = [...readdirSync(dir).filter((f) => f.endsWith('.tablab')).map((f) => normalizeSong(JSON.parse(readFileSync(new URL(f, dir))))), every];
 const scoreOf = (song) => playScore(song, buildTimeline(song));
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message || 'near'}: ${a} and ${b}`);
 
@@ -30,7 +32,7 @@ function mixedSong(duration = 8, fret = 12) {
 test('every note of a song is drawn, in order, and nothing is longer than the song', () => {
   for (const song of [...examples, mixedSong()]) {
     const score = scoreOf(song);
-    const written = song.measures.flatMap((m) => m.beats).reduce((n, b) => n + b.notes.length, 0);
+    const written = song.measures.flatMap((m) => m.beats).reduce((n, b) => n + b.notes.filter((x) => !x.tie).length, 0);
     assert.equal(score.groups.reduce((n, q) => n + q.notes.length, 0), written, song.title);
     assert.equal(score.by.flat().length, written);
     for (const list of [score.groups, score.labels, ...score.by]) for (let i = 1; i < list.length; i++) assert.ok(list[i].t >= list[i - 1].t);
@@ -52,6 +54,37 @@ test('a loop is written out again and again, and nothing outside it shows up', (
   assert.equal(lastAt(list, -1), -1);
   assert.equal(lastAt(list, 2.5), 2);
   assert.equal(lastAt([], 3), -1);
+});
+
+test('palm mutes, rests, bar numbers and time signatures are there for the themes to draw', () => {
+  const score = scoreOf(every);
+  assert.deepEqual(score.bars.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  assert.deepEqual(score.bars.filter((b) => b.ts).map((b) => `${b.n}: ${b.ts.join('/')}`), ['1: 4/4', '8: 3/4', '9: 6/8', '10: 12/8', '11: 4/4']);
+  // One stretch for beats that follow each other, also over a bar line.
+  assert.deepEqual(score.mutes.slice(0, 4).map(({ t, d }) => [t, d]), [[0, 3], [4, 0.5], [5, 0.5], [6.5, 2.5]]);
+  const muted = score.groups.filter((q) => q.notes[0].muted);
+  assert.ok(muted.every((q) => score.mutes.some((m) => q.t > m.t - 1e-6 && q.t + q.d < m.t + m.d + 1e-6)), 'every muted beat is in a stretch');
+  near(score.mutes.reduce((sum, m) => sum + m.d, 0), muted.reduce((sum, q) => sum + q.d, 0), 'nothing else is');
+  // Rests of every length, and together with the notes they fill the song.
+  assert.deepEqual([...new Set(score.rests.map((r) => r.duration + (r.dotted ? '.' : '')))].sort(), ['1', '16', '2', '2.', '32', '4', '8']);
+  const held = every.measures.at(-1).beats[0];
+  assert.ok(held.notes.every((n) => n.tie));
+  near([...score.rests, ...score.groups].reduce((sum, x) => sum + x.d, 0) + 4, score.length, 'beats without the bar that is held');
+});
+
+test('a stretch is cut at the edges of a loop, and comes round again', () => {
+  const list = [{ t: 0, d: 3 }, { t: 5, d: 2 }];
+  assert.deepEqual(unrollSpans(list, 1, 6), [[1, 3], [5, 7]]);
+  assert.deepEqual(unrollSpans(list, 4, 4.5), []);
+  assert.deepEqual(unrollSpans(list, 2, 10, [2, 6]), [[2, 3], [5, 6], [6, 7], [9, 10]]);
+  assert.deepEqual(unrollSpans(list, 5.5, 8, [2, 6]), [[5.5, 6], [6, 7]]);
+});
+
+test('the size of a bend is written where the bend gets to its top', () => {
+  for (const n of [{ bend: 2 }, { bend: 0.5 }, { bend: 2, prebend: true }, { bend: 1, release: true }]) {
+    for (const sec of [0.12, 0.5, 2]) near(rise(n, bendTop(n, sec), sec), bendHeight(n), 'its height');
+  }
+  assert.ok(bendHeight({ bend: 0.5 }) < bendHeight({ bend: 1 }) && bendHeight({ bend: 1 }) < bendHeight({ bend: 2 }));
 });
 
 test('strings swing after a note and come to rest', () => {

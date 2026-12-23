@@ -1,13 +1,17 @@
 // Retro: the screen. Two lines of tab take turns, so the next line is always there before it is needed,
 // and a guitar pick hops from note to note. The song runs along the bottom, one block for every bar.
 
-import { clamp, lastAt, legatoLetter, rise, slideFret, swing } from './score.js';
+import { bendLabel } from '../core/bends.js';
+import { bendHeight, bendTop, clamp, lastAt, legatoLetter, rise, slideFret, swing } from './score.js';
 import { Dots, numberWidth } from './retro-dots.js';
 import { drawPick } from './retro-pick.js';
+import { MUTE_WIDE, drawBarNumber, drawMuteWord, drawRest, drawTime, restWidth, timeWidth } from './retro-signs.js';
 
 const HEAD = 16; // dots for the line with the title
 const FOOT = 13; // dots for the song along the bottom
 const PAD = 7; // dots between the start of a line and its first note
+const OVER = 14; // dots over the strings, for chord names and palm mutes
+const UNDER = 13; // dots under them, for the beats and the strum arrows
 const EPS = 1e-6;
 
 /** How a note is written: normal notes big, the quieter ones in small letters. */
@@ -24,16 +28,29 @@ export class Screen extends Dots {
   layout(w, h, dpr, score) {
     this.score = score;
     const gaps = score.strings - 1;
-    const size = (rows) => Math.floor(Math.min(w / 120, h / (HEAD + FOOT + rows * (25 + gaps * 10))) * dpr);
+    // Chord names share their row with P.M., and get one of their own when the two are in each other's way.
+    this.extra = score.mutes.some((m) => score.labels.some((l) => l.t > m.t - 0.75 && l.t < m.t + m.d + 0.25)) ? 9 : 0;
+    const around = OVER + this.extra + UNDER;
+    const close = gaps === 3 || this.extra ? 9 : 10; // the least there is between two strings
+    const size = (rows) => Math.floor(Math.min(w / 120, h / (HEAD + FOOT + rows * (around + gaps * close))) * dpr);
     const rows = size(2) / dpr >= 1.25 ? 2 : 1;
     this.fit(w, h, dpr, Math.max(1, size(rows)));
     const high = Math.floor((this.H - HEAD - FOOT) / rows);
-    this.sp = Math.max(6, Math.min(Math.floor((high - 30) / gaps), gaps === 3 ? 18 : 15)); // between two strings
-    const pad = Math.max(0, Math.floor((high - 24 - this.sp * gaps) / 2));
-    this.ry = Array.from({ length: rows }, (_, r) => HEAD + r * high + pad + 14); // the first string of each line
+    const space = high - around;
+    this.sp = clamp(Math.floor(space / gaps), 6, gaps === 3 ? 18 : 15); // between two strings
+    if (this.sp > 10 && space - this.sp * gaps < 3) this.sp--; // some air under the title
+    const left = Math.max(0, space - this.sp * gaps);
+    const pad = Math.max(Math.min(3, left), Math.floor(left / 2));
+    this.ry = Array.from({ length: rows }, (_, r) => HEAD + r * high + pad + this.extra + OVER); // the first string of each line
     this.x0 = score.names.some((name) => this.wide(name) > 5) ? 17 : 11;
     this.x1 = this.W - 3;
     for (const q of score.groups) for (const n of q.notes) n.face = face(n);
+    const wide = (n) => (n.bend ? Math.max(n.face.wide, this.wide(bendLabel(n.bend))) : n.face.wide);
+    this.items = [
+      ...score.groups.map((q) => ({ t: q.t, wide: Math.max(...q.notes.map(wide)) })),
+      ...score.rests.map((q) => ({ t: q.t, wide: restWidth(q) })),
+    ].sort((a, b) => a.t - b.t);
+    this.signs = score.bars.filter((bar) => bar.ts).map(({ t, ts }) => ({ t, ts, wide: timeWidth(ts) }));
     this.loopKey = '';
     this.lines = null;
     this.rows = [0, 1];
@@ -44,7 +61,6 @@ export class Screen extends Dots {
 
   /** Dots a quarter note needs from a to b, so that no two numbers touch. */
   _need(a, b) {
-    const { groups, labels } = this.score;
     let most = 22;
     const look = (list, width, room, cap) => {
       for (let i = Math.max(0, lastAt(list, a - EPS * 3)); i < list.length && list[i].t < b - EPS; i++) {
@@ -54,15 +70,17 @@ export class Screen extends Dots {
         most = Math.max(most, Math.min(cap, ((width(list[i]) + (next ? width(next) : 2)) / 2 + room) / gap));
       }
     };
-    look(groups, (q) => Math.max(...q.notes.map((n) => n.face.wide)), 3, 400);
-    look(labels, (l) => this.wide(l.text), 4, 60);
+    look(this.items, (q) => q.wide, 3, 400);
+    look(this.score.labels, (l) => this.wide(l.text), 4, 60);
     return most;
   }
 
   /** Cut the song into lines. A line ends with a bar, or on a beat when the bar is too full for one line. */
   _cut(loop) {
     const { score } = this;
-    const room = this.x1 - this.x0 - PAD;
+    // How many dots there are for the notes from a to b, next to the time signatures.
+    const signs = (a, b) => this.signs.filter((sign) => sign.t > a - EPS && sign.t < b - EPS);
+    const room = (a, b) => this.x1 - this.x0 - PAD - signs(a, b).reduce((w, sign) => w + sign.wide, 0);
     const edges = loop || []; // the loop starts and ends at the edge of a line
     const isEdge = (t) => edges.some((e) => Math.abs(e - t) < EPS);
     const lines = [];
@@ -73,22 +91,23 @@ export class Screen extends Dots {
       for (let i = 0; i + 1 < cuts.length; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]];
         const need = this._need(a, b);
-        if (line && !isEdge(a) && (b - line.t0) * Math.max(line.need, need) <= room) {
+        if (line && !isEdge(a) && (b - line.t0) * Math.max(line.need, need) <= room(line.t0, b)) {
           line.t1 = b;
           line.need = Math.max(line.need, need);
-        } else if ((b - a) * need <= room) lines.push((line = { t0: a, t1: b, need }));
+        } else if ((b - a) * need <= room(a, b)) lines.push((line = { t0: a, t1: b, need }));
         else {
           const beats = (b - a) / bar.unit;
-          const step = Math.max(1, Math.ceil(beats / Math.ceil(((b - a) * need) / room))) * bar.unit;
+          const step = Math.max(1, Math.ceil(beats / Math.ceil(((b - a) * need) / room(a, b)))) * bar.unit;
           for (let t = a; t < b - EPS; t += step) lines.push({ t0: t, t1: Math.min(b, t + step), need });
           line = null;
         }
       }
     }
     // Short lines keep about the same spacing as the others instead of stretching.
-    const fill = (u) => room / (u.t1 - u.t0);
+    const fill = (u) => room(u.t0, u.t1) / (u.t1 - u.t0);
     const usual = lines.map(fill).sort((a, b) => a - b)[Math.floor(lines.length / 2)];
     for (const u of lines) {
+      u.signs = signs(u.t0, u.t1);
       u.scale = Math.min(fill(u), Math.max(u.need, usual * 1.5));
       u.tight = u.need > u.scale + 0.5; // still too full: smaller numbers
     }
@@ -134,9 +153,20 @@ export class Screen extends Dots {
     if (this.rows[1 - this.on] !== next && (t - u.t0) / (u.t1 - u.t0) > 0.3) this.rows[1 - this.on] = next;
   }
 
-  /** The dot where time t is on line u. */
-  at(u, t) {
-    return this.x0 + PAD + (t - u.t0) * u.scale;
+  /** The dot where time t is on line u. What ends there (`end`) stops before a new time signature. */
+  at(u, t, end = false) {
+    const signs = u.signs.reduce((w, sign) => (sign.t < t + (end ? -EPS : EPS) ? w + sign.wide : w), 0);
+    return this.x0 + PAD + (t - u.t0) * u.scale + signs;
+  }
+
+  /** The other way round: the time at dot x of line u. */
+  when(u, x) {
+    let along = x - this.x0 - PAD;
+    for (const sign of u.signs) {
+      const start = (sign.t - u.t0) * u.scale;
+      if (along > start) along = Math.max(start, along - sign.wide);
+    }
+    return u.t0 + along / u.scale;
   }
 
   /** What is under a point in CSS pixels: { along } (0 to 1) on the strip of bars, { t, s } on a string, or null. */
@@ -148,7 +178,7 @@ export class Screen extends Dots {
       const u = this.lines[this.rows[r]];
       const s = Math.round((y - y0) / this.sp);
       if (!u || s < 0 || s >= this.score.strings || x < this.x0 - 4) continue;
-      return { s, t: clamp(u.t0 + (x - this.x0 - PAD) / u.scale, u.t0, u.t1 - EPS) };
+      return { s, t: clamp(this.when(u, x), u.t0, u.t1 - EPS) };
     }
     return null;
   }
@@ -163,18 +193,24 @@ export class Screen extends Dots {
     const live = o.live && r === this.on;
     const y0 = this.ry[r];
     const deep = sp * (score.strings - 1);
-    const right = Math.min(this.x1, Math.round(this.at(u, u.t1)));
+    const right = Math.min(this.x1, Math.round(this.at(u, u.t1, true)));
     const inLine = (x) => x.t >= u.t0 - EPS && x.t < u.t1 - EPS;
     score.names.forEach((name, s) => {
       this.text(name, 2, y0 + s * sp - 3, a * 0.62);
       for (let x = x0 + 1; x < right; x += 3) this.px(x, y0 + s * sp, 1, 1, a * 0.55);
     });
 
-    // Bar lines, the marks of the beats, and where the loop starts and ends.
+    // Bar lines with their numbers, new time signatures, the marks of the beats, and where the loop starts and ends.
     const first = Math.max(0, lastAt(score.bars, u.t0));
     for (let i = first; i < score.bars.length && score.bars[i].t < u.t1 - EPS; i++) {
       const bar = score.bars[i];
-      if (bar.t >= u.t0 - EPS) this.px(bar.t < u.t0 + EPS ? x0 - 1 : this.at(u, bar.t) - 6, y0, 1, deep + 1, a);
+      if (bar.t >= u.t0 - EPS) {
+        const starts = bar.t < u.t0 + EPS;
+        const x = starts ? x0 - 1 : Math.round(this.at(u, bar.t, true)) - 6;
+        this.px(x, y0, 1, deep + 1, a);
+        drawBarNumber(this, bar.n, x, y0 - (starts ? 5 : 3), a * 0.62);
+        if (bar.ts) drawTime(this, bar.ts, x + (starts ? 2 : 1), y0 + deep / 2, a);
+      }
       if (i === score.bars.length - 1 && bar.t + bar.d <= u.t1 + EPS) this.px(right - 3, y0, 1, deep + 1, a);
       const half = bar.unit / 2;
       for (let k = 0; k * half < bar.d - EPS; k++) {
@@ -193,17 +229,55 @@ export class Screen extends Dots {
     for (let i = Math.max(0, lastAt(score.groups, u.t0 - EPS * 3)); i < score.groups.length && score.groups[i].t < u.t1 - EPS; i++) {
       for (const n of score.groups[i].notes) this._ring(u, n, y0 + n.s * sp, a, live, right, o);
     }
+    for (const rest of score.rests.filter(inLine)) drawRest(this, rest, this.at(u, rest.t), y0 + deep / 2, a);
     for (const q of score.groups.filter(inLine)) {
       const x = Math.round(this.at(u, q.t));
       const on = live && q.t >= o.from - EPS && q.t <= t + EPS && t < q.t + q.d;
-      for (const n of q.notes) this._number(n, x, y0 + n.s * sp, a, on, u.tight, on && n.to ? slideFret(n, clamp((t - q.t) / q.d, 0, 1)) : null);
+      // Room for all the numbers of a chord first, so none of them loses its edge to the next one.
+      const numbers = q.notes.map((n) => this._room(n, x, y0 + n.s * sp, on, u.tight, on && n.to ? slideFret(n, clamp((t - q.t) / q.d, 0, 1)) : n.f));
+      for (const write of numbers) write(a);
       if (q.strum) this._strum(q.strum, x, y0 + deep + 7, a);
     }
+    this._words(u, y0, deep, a, right);
+  }
+
+  /** The words around the strings: chord names and palm mutes over them, and the names of the parts where there is room. */
+  _words(u, y0, deep, a, right) {
+    const { score, x0, x1 } = this;
+    const inLine = (x) => x.t >= u.t0 - EPS && x.t < u.t1 - EPS;
+    const names = [];
     for (const l of score.labels.filter(inLine)) {
       const w = this.wide(l.text);
-      const x = clamp(this.at(u, l.t) - w / 2, x0, Math.max(x0, this.x1 - w));
-      this.off(x - 2, y0 - 14, w + 4, 7);
-      this.text(l.text, x, y0 - 14, a);
+      const x = clamp(this.at(u, l.t) - w / 2, x0, Math.max(x0, x1 - w));
+      const y = y0 - OVER - this.extra;
+      this.off(x - 2, y, w + 4, 7);
+      this.text(l.text, x, y, a);
+      names.push([x, x + w]);
+    }
+    const mutes = [];
+    for (const m of score.mutes) {
+      const [from, to] = [Math.max(m.t, u.t0), Math.min(m.t + m.d, u.t1)];
+      if (to - from < EPS) continue;
+      const x = Math.round(this.at(u, from)) - 3;
+      const stop = Math.min(right, Math.round(this.at(u, to, true))) - 8; // before the next note
+      const y = y0 - OVER;
+      drawMuteWord(this, x, y, a);
+      mutes.push([x, Math.max(x + MUTE_WIDE, stop)]);
+      if (stop < x + MUTE_WIDE + 4) continue; // over before the letters end
+      for (let k = x + MUTE_WIDE + 2; k < stop; k += 5) this.px(k, y + 3, Math.min(3, stop - k), 1, a);
+      if (m.t + m.d < u.t1 + EPS) this.px(stop, y + 1, 1, 5, a);
+    }
+    const strums = score.groups.filter((q) => q.strum && inLine(q)).map((q) => [this.at(u, q.t) - 3, this.at(u, q.t) + 3]);
+    for (const mark of score.marks.filter(inLine)) {
+      const w = this.wide(mark.name) + 4;
+      const x = Math.round(this.at(u, mark.t)) - 3;
+      const free = (list) => x + w < x1 && list.every(([p, q]) => x + w + 1 < p || x - 2 > q);
+      const over = this.extra ? names : [...names, ...mutes];
+      const y = free(over) ? y0 - OVER - this.extra - 1 : free(strums) ? y0 + deep + 5 : null;
+      if (y === null) continue; // it is at the top of the screen when it plays
+      this.off(x - 1, y, w + 2, 9);
+      this.px(x, y, w, 9, a);
+      this.text(mark.name, x + 2, y + 1, 1, true);
     }
   }
 
@@ -215,10 +289,11 @@ export class Screen extends Dots {
     if (n.dead || n.muted || n.t + n.d <= u.t0 + EPS) return;
     const moves = n.bend || n.vibrato;
     const start = n.t < u.t0 - EPS ? this.x0 : Math.round(this.at(u, n.t));
-    const stop = Math.min(right - 1, Math.round(this.at(u, n.t + n.d)) - (n.hammer || n.to ? 0 : 9));
+    const leads = n.hammer || n.to;
+    const stop = Math.min(right - 1, Math.round(this.at(u, n.t + n.d, !leads)) - (leads ? 0 : 9));
     if (stop - start < 8 && !moves) return;
     const sec = n.d / o.rate;
-    const up = (x) => rise(n, clamp((u.t0 + (x - this.x0 - PAD) / u.scale - n.t) / n.d, 0, 1), sec) * this.sp;
+    const up = (x) => rise(n, clamp((this.when(u, x) - n.t) / n.d, 0, 1), sec) * this.sp;
     const sounding = live && n.t >= o.from - EPS && n.t <= o.t && o.t < n.t + n.d;
     const swings = sounding && !o.calm ? swing(this.score.by[n.s], o.t, o.rate) * 2.6 : 0;
     const turn = Math.floor(o.now * 0.045) % 2 ? Math.PI : 0;
@@ -227,7 +302,10 @@ export class Screen extends Dots {
       if (moves || wave) this.off(x, y);
       this.px(x, y - (moves ? up(x) + 1 : 0) + wave, 1, moves ? 2 : 1, a);
     }
-    if (n.bend) for (let k = 0; k < 4; k++) this.px(stop + 1 - k, Math.round(y - up(stop)) - k - 1, 1, 2 * k + 2, a);
+    if (n.bend) {
+      for (let k = 0; k < 4; k++) this.px(stop + 1 - k, Math.round(y - up(stop)) - k - 1, 1, 2 * k + 2, a);
+      this._bend(u, n, y, a, sec);
+    }
     const next = Math.round(this.at(u, n.t + n.d)); // where the note it leads to is written
     if (n.hammer) { // a bow to the note it leads to, with H or P on top
       const w = next - start;
@@ -248,25 +326,41 @@ export class Screen extends Dots {
     }
   }
 
-  /** A fret number. `fret` is the fret a sliding note has reached, while it slides. */
-  _number(n, x, y, a, on, tight, fret = null) {
+  /** How far a bend goes, as tab writes it (full, 1/2), over its path where the string gets there. */
+  _bend(u, n, y, a, sec) {
+    const top = n.t + bendTop(n, sec) * n.d;
+    if (top < u.t0 - EPS || top > u.t1) return;
+    const text = bendLabel(n.bend);
+    const w = this.wide(text);
+    const x = clamp(this.at(u, top) - w / 2, this.x0, this.x1 - w);
+    const line = this.ry.findLast((y0) => y0 <= y);
+    const over = Math.max(line - OVER - 4, y - Math.round(bendHeight(n) * this.sp) - 10);
+    this.off(x - 1, over, w + 2, 8);
+    this.text(text, x, over, a);
+  }
+
+  /**
+   * Make room for a fret number, and return how to write it there. `fret` is the note's own, or the one it has
+   * reached while it slides.
+   */
+  _room(n, x, y, on, tight, fret) {
     const { text, wide, small } = n.face;
     if ((small || tight) && !on) {
       const w = small ? wide : text.length * 6 - 1;
       this.off(x - w / 2 - 1, y - 4, w + 2, 9);
-      this.text(text, x - w / 2 + 0.01, y - 3, a * (n.ghost ? 0.75 : 0.95));
-      return;
+      return (a) => this.text(text, x - w / 2 + 0.01, y - 3, a * (n.ghost ? 0.75 : 0.95));
     }
-    const plain = n.dead ? 'x' : String(fret ?? n.f);
+    const plain = n.dead ? 'x' : String(fret);
     const w = numberWidth(plain);
     const left = Math.round(x - w / 2);
-    this.off(left - 1, y - 5, w + 2, 11);
+    const low = this.sp < 10;
+    this.off(left - 1, y - 5, w + 2, low ? 10 : 11);
     if (on) { // what sounds now is light on dark
       const b = this.sp < 12 ? 0 : 1;
       this.px(left - 2, y - 5 - b, w + 4, 11 + 2 * b);
       for (const cx of [left - 2, left + w + 1]) for (const cy of [y - 5 - b, y + 5 + b]) this.off(cx, cy);
     }
-    this.big(plain, left, y - 4, a, 1, on);
+    return (a) => this.big(plain, left, y - 4, a, { cut: on, low });
   }
 
   _strum(way, x, y, a) {
@@ -300,7 +394,7 @@ export class Screen extends Dots {
       const x = Math.round((W - cw) / 2);
       const y = Math.round((H - 9 * k) / 2);
       if (n) this.off(x - k, y - k, cw + 2 * k, 11 * k);
-      this.big(n, x, y, 1, k);
+      this.big(n, x, y, 1, { k });
     } else if (score.groups.length) drawPick(this, o);
     this._song(o);
     if (o.boot) this.px(0, 0, W, H, 0.9);

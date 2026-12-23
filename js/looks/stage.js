@@ -6,7 +6,8 @@ import { Transport, pluck } from './transport.js';
 import { PALETTES, css, mix, paletteKey } from './palettes.js';
 import { Lights } from './stage-lights.js';
 import { Crowd } from './stage-crowd.js';
-import { Strings, numbers } from './stage-strings.js';
+import { numbers } from './stage-signs.js';
+import { Strings } from './stage-strings.js';
 import { Confetti, Sparks } from './stage-fx.js';
 import { Strip } from './stage-strip.js';
 
@@ -108,9 +109,11 @@ export class Stage {
 
   _place() {
     // Below the tape with the title, and on an upright phone below the count of the crowd too.
-    const under = this.w < 700 && this.h > this.w ? this.gate : document.querySelector('.topbar');
-    const head = under.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
-    this.strings.layout(this.w, this.h, Math.max(0, head), this.score);
+    const top = this.root.getBoundingClientRect().top;
+    const under = (el) => Math.max(0, el.getBoundingClientRect().bottom - top);
+    const tape = under(this.gate);
+    const head = this.w < 700 && this.h > this.w ? tape : under(document.querySelector('.topbar'));
+    this.strings.layout(this.w, this.h, { head, tape }, this.score);
     this._ends();
     this.horizon = this.w < 700 ? 0.6 : 0.62;
     const key = `${this.w} ${this.h}`;
@@ -122,8 +125,7 @@ export class Stage {
   _ends() {
     const box = this.root.getBoundingClientRect();
     const gate = this.gate.getBoundingClientRect();
-    const { top, gap } = this.strings;
-    this.strings.end = gate.bottom - box.top > top - gap * 1.6 ? gate.left - box.left - 24 : this.w;
+    this.strings.end = gate.bottom - box.top > this.strings.labelY - 18 ? gate.left - box.left - 40 : this.w;
   }
 
   /** Draw again: something changed, or the stage came into view. */

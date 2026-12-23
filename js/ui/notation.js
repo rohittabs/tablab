@@ -223,7 +223,8 @@ function accidental(alter, x, y) {
   return glyph(name, x - 50 * S, y + HEAD_MID_Y * S);
 }
 
-const REST = { 1: 'rest1', 2: 'rest2', 4: 'rest4', 8: 'rest8', 16: 'rest16', 32: 'rest32', 64: 'rest32' };
+/** The rest for each length, in GLYPHS. */
+export const REST = { 1: 'rest1', 2: 'rest2', 4: 'rest4', 8: 'rest8', 16: 'rest16', 32: 'rest32', 64: 'rest32' };
 
 /**
  * The notation staff of one system. `top` is the y of the top staff line in the system SVG,

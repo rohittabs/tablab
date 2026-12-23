@@ -1,8 +1,10 @@
-// Browser tests for the themes: choosing one, playing and writing in On Stage and Retro, and phones.
+// Browser tests for the themes: choosing one, playing and writing in On Stage and Retro, the signs of the tab in
+// them, phones, and what every theme has: Open, the sounds and the Loop section.
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { newSong, setup, song } from './helpers.mjs';
+import { newSong, openLibrary, setup, song } from './helpers.mjs';
+import { symbols } from '../symbols.mjs';
 
 let env;
 before(async () => {
@@ -33,6 +35,9 @@ async function choose(page, look) {
   // Keys pressed before that would go to the Theme button.
   await page.waitForFunction(() => !document.querySelector('#dlg-look').open && ['score', 'show'].includes(document.activeElement && document.activeElement.id));
 }
+
+/** Wait until the pedals of Retro have landed and its screen is on. */
+const landed = (page) => page.waitForFunction(() => !document.body.classList.contains('hello'));
 
 describe('choosing a theme', () => {
   it('changes the theme, remembers it, and goes back to Classic without leaving anything behind', async () => {
@@ -196,7 +201,7 @@ for (const look of ['stage', 'retro']) {
 
     it('fits phones, tablets and laptops, upright and sideways, with big enough buttons', async () => {
       const page = await openIn(look, { context: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, viewport: { width: 390, height: 844 } });
-      await page.waitForFunction(() => !document.body.classList.contains('hello')); // the pedals have landed
+      await landed(page);
       for (const view of ['show', 'write']) {
         await page.evaluate((v) => window.tablab.looks.setView(v), view);
         for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1440, 900]]) {
@@ -256,6 +261,92 @@ for (const look of ['stage', 'retro']) {
     });
   });
 }
+
+describe('the signs of the tab', () => {
+  /** Go to a bar, where `wanted` has to be drawn. Returns every text that is. */
+  const texts = async (page, bar, ...wanted) => {
+    await page.evaluate((m) => {
+      window.__texts = new Set();
+      window.tablab.editor.setCursor(m - 1, 0);
+    }, bar);
+    await page.waitForFunction((all) => window.__texts.size > 0 && all.every((text) => window.__texts.has(text)), wanted, { timeout: 5000 }).catch(() => {});
+    const drawn = await page.evaluate(() => [...window.__texts]);
+    assert.deepEqual(wanted.filter((text) => !drawn.includes(text)), [], `missing in bar ${bar}, which has ${drawn.join(' ')}`);
+    return drawn;
+  };
+
+  it('On Stage has palm mutes, the size of bends, ghost notes, bar numbers and time signatures', async () => {
+    const page = await openIn('stage');
+    await page.evaluate(() => {
+      window.__texts = new Set();
+      const { fillText } = CanvasRenderingContext2D.prototype;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        if (this.globalAlpha > 0.05) window.__texts.add(String(text));
+        return fillText.call(this, text, ...rest);
+      };
+    });
+    await page.evaluate((s) => window.tablab.openSong(s), symbols());
+    await texts(page, 1, 'P.M.', '4/4', '1', '2', 'Riff', 'e', 'E');
+    await texts(page, 4, 'full', '½', '4', 'Bends');
+    await texts(page, 5, '1½', '2', '12');
+    await texts(page, 6, 'H', 'P', 'Legato');
+    await texts(page, 7, 'x', '(5)', '(12)');
+    await texts(page, 8, '3/4', 'Em', 'Cmaj7', 'P.M.', '9');
+    await texts(page, 9, '6/8', '12/8');
+    assert.ok(!(await texts(page, 12, '12')).includes('P.M.'), 'no palm mute where nothing is muted');
+    assert.deepEqual(page.errors, []);
+  });
+
+  it('Retro has them on its screen', async () => {
+    const page = await openIn('retro');
+    await landed(page);
+    await page.evaluate((s) => window.tablab.openSong(s), symbols());
+    await page.evaluate(() => {
+      window.__texts = new Set();
+      const { screen } = window.tablab.looks.show;
+      const { text } = screen;
+      screen.text = function (letters, ...rest) {
+        window.__texts.add(letters);
+        return text.call(this, letters, ...rest);
+      };
+    });
+    /** Whether a sign is somewhere on the screen: its dots dark, and the ones between them mostly light. */
+    const shows = (name, args) => page.evaluate(async ([fn, more]) => {
+      const { screen } = window.tablab.looks.show;
+      const signs = await import(new URL('js/looks/retro-signs.js', location.href));
+      const dots = new Set();
+      const keep = (x, y, w = 1, h = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) dots.add(`${Math.round(x) + i} ${Math.round(y) + j}`); };
+      signs[fn](Object.assign(Object.create(screen), { px: keep, off() {} }), ...more, 20, 20, 1);
+      const places = [...dots].map((dot) => dot.split(' ').map(Number));
+      const [xs, ys] = [0, 1].map((i) => places.map((place) => place[i]));
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const between = [];
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!dots.has(`${x} ${y}`)) between.push([x, y]);
+      const { width, height } = screen.x.canvas;
+      const { data } = screen.x.getImageData(0, 0, width, height);
+      const dark = (x, y) => data[(y * width + x) * 4 + 3] > 60;
+      for (let y = -y0; y + y1 < height; y++) {
+        for (let x = -x0; x + x1 < width; x++) {
+          if (places.every(([a, b]) => dark(a + x, b + y)) && between.filter(([a, b]) => dark(a + x, b + y)).length <= between.length / 4) return true;
+        }
+      }
+      return false;
+    }, [name, args]);
+    await texts(page, 1, 'Riff', 'e', 'E');
+    assert.ok(await shows('drawMuteWord', []), 'P.M.');
+    assert.ok(await shows('drawTime', [[4, 4]]), '4/4');
+    await texts(page, 4, 'full', '½', 'Bends');
+    await texts(page, 6, 'H', 'P', 'Legato');
+    await texts(page, 7, '(5)', '<12>');
+    await texts(page, 8, 'Em', 'Cmaj7');
+    assert.ok(await shows('drawMuteWord', []), 'P.M. under a chord name');
+    assert.ok(await shows('drawTime', [[3, 4]]), '3/4');
+    await texts(page, 11);
+    for (const rest of [{ duration: 2 }, { duration: 32 }, { duration: 16 }]) assert.ok(await shows('drawRest', [rest]), `the rest 1/${rest.duration}`);
+    assert.ok(!(await shows('drawMuteWord', [])), 'no P.M. where nothing is muted');
+    assert.deepEqual(page.errors, []);
+  });
+});
 
 for (const look of ['classic', 'stage', 'retro']) {
   describe(`choosing the bars to loop in ${look}`, () => {

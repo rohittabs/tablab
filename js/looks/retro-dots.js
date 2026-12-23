@@ -18,6 +18,9 @@ const BIG = (() => {
   return Object.fromEntries([...'0123456789x'].map((c, i) => [c, glyphs[i]]));
 })();
 
+// The same without one of the rows that are twice there, for strings that are close together.
+const LOW = Object.fromEntries(Object.entries(BIG).map(([c, rows]) => [c, rows.filter((_, i) => i !== (c === 'x' ? 4 : 6))]));
+
 // Letters, 5 dots wide and 7 high. Each pair of hex digits is one column, with its lowest bit on top.
 const SMALL = Object.fromEntries(`
 A7C1211127C B7F49494936 C3E41414122 D7F4141413E E7F49494941 F7F09090901 G3E41415173 H7F0808087F I00417F4100
@@ -32,7 +35,7 @@ s4854545420 t043F444020 u3C4040207C v1C2040201C w3C4030403C x4428102844 y0C50505
 :0036360000 ;0056360000 &3649552250 _4040404040 [007F414100 ]0041417F00 °0609090600`
   .trim().split(/\s+/).map((g) => [g[0], [0, 2, 4, 6, 8].map((i) => parseInt(g.substr(1 + i, 2), 16))]));
 
-const SAME = { '♯': '#', '♭': 'b', '’': "'", '‘': "'", '“': '"', '”': '"', '\u2013': '-', '\u2014': '-', '…': '...', '·': '.', '×': 'x' };
+const SAME = { '♯': '#', '♭': 'b', '’': "'", '‘': "'", '“': '"', '”': '"', '\u2013': '-', '\u2014': '-', '…': '...', '·': '.', '×': 'x', '¼': '1/4', '½': '1/2', '¾': '3/4' };
 const FOREIGN = '600 9px system-ui, sans-serif';
 const INK = [22, 28, 16];
 const spelt = new Map();
@@ -41,7 +44,7 @@ const spelt = new Map();
 function spell(text) {
   if (!spelt.has(text)) {
     if (spelt.size > 400) spelt.clear();
-    const plain = [...text].map((c) => SAME[c] || c).join('').normalize('NFKD').replace(/\p{M}/gu, '');
+    const plain = [...text.replace(/(\d)([¼½¾])/g, '$1 $2')].map((c) => SAME[c] || c).join('').normalize('NFKD').replace(/\p{M}/gu, '');
     spelt.set(text, /^[\x20-\x7e°]*$/.test(plain) ? [...plain].map((c) => (c === ' ' || SMALL[c] ? c : '?')) : null);
   }
   return spelt.get(text);
@@ -151,12 +154,12 @@ export class Dots {
     return letters.length ? `${letters.join('').trimEnd()}...` : '';
   }
 
-  /** Fret numbers, k dots for every dot. */
-  big(text, x, y, a = 1, k = 1, cut = false) {
+  /** Fret numbers, k dots for every dot. With `low` they are 8 dots high instead of 9. */
+  big(text, x, y, a = 1, { k = 1, cut = false, low = false } = {}) {
     x = Math.round(x);
     y = Math.round(y);
     for (const c of text) {
-      const rows = BIG[c];
+      const rows = (low ? LOW : BIG)[c];
       rows.forEach((row, j) => {
         for (let i = 0; i < row.length; i++) {
           if (row[i] !== '#') continue;
