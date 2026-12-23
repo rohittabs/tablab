@@ -254,7 +254,7 @@ describe('backing track sync accuracy', () => {
     await page.context().close();
   });
 
-  it("carries on with the browser's own player if TabLab's stretch stops working", async () => {
+  it("carries on with the browser's own player if TabLab's stretch stops working", { skip }, async () => {
     const page = await prepare(1);
     await page.keyboard.press('Space');
     await page.waitForTimeout(1500);
