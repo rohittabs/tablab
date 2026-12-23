@@ -125,7 +125,7 @@ self.addEventListener('fetch', (event) => {
       .then((res) => {
         if (res.ok && res.type === 'basic') {
           const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy));
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(req, copy)));
         }
         return res;
       })
