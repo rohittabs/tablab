@@ -31,6 +31,7 @@ async function withTrack({ song = songData(), track = { bpm: 100, offset: 0.5, s
   await page.click('#btn-track');
   assert.equal(await page.isVisible('#sync-panel'), true);
   await loadRecording(page, clickTrack(track), 'clicks.wav');
+  await page.evaluate(() => window.tablab.engine.getSound()); // the first Play waits for it
   await page.focus('#score');
   return page;
 }

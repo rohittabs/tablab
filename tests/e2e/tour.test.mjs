@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup } from './helpers.mjs';
+import { chromiumOnly, setup } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -280,7 +280,7 @@ describe('light and dark', () => {
 });
 
 describe('the last slide', () => {
-  it('copies the address of the app', async () => {
+  it('copies the address of the app', chromiumOnly('leave to use the clipboard'), async () => {
     const page = await openPage('slides.html', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
     await page.keyboard.press('End');
     await page.click('#btn-copy');
@@ -312,7 +312,7 @@ describe('key labels', () => {
 });
 
 describe('printing', () => {
-  it('prints every slide one after another, in black on white', async () => {
+  it('prints every slide one after another, in black on white', chromiumOnly('printing to a PDF'), async () => {
     const page = await openPage('about.html', { prefs: { theme: 'dark' } });
     await page.emulateMedia({ media: 'print' });
     const look = await page.evaluate(() => {

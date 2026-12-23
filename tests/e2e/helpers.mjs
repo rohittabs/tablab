@@ -11,6 +11,9 @@ export const LOOK = process.env.TABLAB_LOOK || 'classic';
 /** The browser to run it in: TABLAB_BROWSER=webkit (Safari's engine) or firefox. Chromium when it is not set. */
 export const BROWSER = process.env.TABLAB_BROWSER || 'chromium';
 
+/** For a test that needs something Playwright can only do in Chromium: it('...', chromiumOnly('printing to a PDF'), ...). */
+export const chromiumOnly = (what) => ({ skip: BROWSER !== 'chromium' && `Playwright has ${what} in Chromium only` });
+
 export async function setup() {
   const server = await startServer(0);
   const { address, port } = server.address();
@@ -74,7 +77,8 @@ export async function setup() {
       page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
       await page.goto(base + query);
       // Ready, and the tab has been drawn once more at its final width.
-      await page.evaluate(() => window.tablab.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+      await page.evaluate(() => window.tablab.ready);
+      await drawn(page);
       if (clear) await page.evaluate(() => document.querySelector('#toast').classList.remove('show'));
       page.context = () => context;
       return page;
@@ -111,8 +115,12 @@ export async function newSong(page, { instrument = 'guitar', title = 'Test song'
   await page.fill('#form-song input[name=tempo]', String(tempo));
   await page.click('#song-ok');
   await page.waitForFunction((t) => window.tablab.editor.song.title === t, title);
+  await drawn(page);
   await page.focus('#score');
 }
+
+/** Wait until the tab shows the last change: it is drawn on the next frame. */
+export const drawn = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 /** A WAV file (16-bit mono) as a Buffer. */
 export function wav(samples, sampleRate) {

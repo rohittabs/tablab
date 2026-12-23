@@ -2,7 +2,7 @@
 
 import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { newSong, setup, song } from './helpers.mjs';
+import { drawn, newSong, setup, song } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -17,6 +17,7 @@ after(async () => {
 async function save(page, check, arg) {
   await page.click('#song-ok');
   await page.waitForFunction(check, arg);
+  await drawn(page);
 }
 
 const staffCount = (page) => page.evaluate(() => document.querySelectorAll('#systems .tl-staff').length);

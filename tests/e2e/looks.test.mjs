@@ -125,9 +125,8 @@ describe('On Stage', () => {
     const fill = () => page.evaluate(() => window.tablab.looks.show.fill);
     const empty = await fill();
     await page.evaluate(() => window.tablab.startPlayback(0, { countIn: 0 }));
-    await page.waitForTimeout(1500);
+    await page.waitForFunction((was) => window.tablab.looks.show.fill > was, empty);
     const later = await fill();
-    assert.ok(later > empty);
     await page.evaluate(() => window.tablab.stopPlayback());
     await page.waitForTimeout(300);
     assert.ok((await fill()) < later + 0.02, 'nobody comes in while it is quiet');

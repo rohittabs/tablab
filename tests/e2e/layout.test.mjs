@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clickTrack, setup } from './helpers.mjs';
+import { chromiumOnly, clickTrack, setup } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -120,7 +120,7 @@ describe('messages', () => {
 });
 
 describe('printing', () => {
-  it('lays the tab out at page width for printing, then back at screen width', async () => {
+  it('lays the tab out at page width for printing, then back at screen width', chromiumOnly('printing to a PDF'), async () => {
     const page = await env.open({ viewport: { width: 1280, height: 800 } });
     await page.waitForSelector('#systems svg.tl-system');
     const widest = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('#systems svg.tl-system')].map((s) => Number(s.getAttribute('width')))));

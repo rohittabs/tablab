@@ -38,8 +38,17 @@ async function openWith(songData, { countIn = 0 } = {}) {
     },
     { s: songData, countIn },
   );
+  await page.evaluate(() => window.tablab.engine.getSound()); // the first Play waits for it
   await page.focus('#score');
   return page;
+}
+
+/** Press Play, and wait until the music starts: a sound card can take a second to wake up. */
+async function play(page) {
+  const starts = () => window.__events.filter((e) => e === 'play').length;
+  const before = await page.evaluate(starts);
+  await page.keyboard.press('Space');
+  await page.waitForFunction((n) => window.__events.filter((e) => e === 'play').length > n, before);
 }
 
 const scheduled = (page) => page.evaluate(() => window.tablab.engine.debug.scheduled.map((x) => ({ ...x })));
@@ -55,7 +64,7 @@ describe('playback', () => {
   it('plays from the cursor at the song tempo, follows along and stops', async () => {
     const page = await openWith(quarters({ tempo: 120 }));
     assert.equal(await page.locator('.tl-cursor-note').isVisible(), true, 'the box for typing a fret is there');
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(1300);
     assert.equal(await page.evaluate(() => window.tablab.engine.state), 'playing');
     assert.equal(await page.getAttribute('#btn-play', 'aria-label'), LOOK === 'classic' ? 'Pause' : 'Stop');
@@ -100,7 +109,7 @@ describe('playback', () => {
 
   it('counts in by the time signature (3/4 and 6/8)', async () => {
     const page = await openWith(quarters({ tempo: 90, ts: [3, 4] }), { countIn: 2 });
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(500);
     let clicks = clicksOf(await scheduled(page));
     await page.keyboard.press('Space');
@@ -110,7 +119,7 @@ describe('playback', () => {
     await page.evaluate(() => {
       window.tablab.engine.debug.scheduled = [];
     });
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(4300);
     clicks = clicksOf(await scheduled(page));
     await page.keyboard.press('Space');
@@ -120,7 +129,7 @@ describe('playback', () => {
     await page.context().close();
     // 6/8 at 120: one bar is six eighth-note clicks, grouped in threes.
     const p68 = await openWith(quarters({ tempo: 120, ts: [6, 8] }), { countIn: 1 });
-    await p68.keyboard.press('Space');
+    await play(p68);
     await p68.waitForTimeout(1700);
     await p68.keyboard.press('Space');
     clicks = clicksOf(await scheduled(p68));
@@ -133,7 +142,7 @@ describe('playback', () => {
     const page = await openWith(quarters({ tempo: 150 }));
     await page.keyboard.press('m');
     assert.equal(await page.getAttribute('#btn-metronome', 'aria-pressed'), 'true');
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(1300);
     await page.keyboard.press('Space');
     const list = await scheduled(page);
@@ -150,7 +159,7 @@ describe('playback', () => {
     for (let i = 0; i < 10; i++) await page.keyboard.press('['); // 100% to 50%
     assert.equal(await page.evaluate(() => window.tablab.prefs.speed), 0.5);
     assert.match(await page.textContent('#out-speed'), /50% · 60/);
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(2300);
     await page.keyboard.press('Space');
     const notes = notesOf(await scheduled(page));
@@ -165,7 +174,7 @@ describe('playback', () => {
 
   it('changes the tempo while playing without stopping', async () => {
     const page = await openWith(quarters({ tempo: 120, bars: 4 }));
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(1100);
     await page.fill('#in-tempo', '60');
     await page.press('#in-tempo', 'Enter');
@@ -196,7 +205,7 @@ describe('playback', () => {
     await page.keyboard.press('l');
     assert.equal(await page.getAttribute('#btn-loop', 'aria-pressed'), 'true');
     assert.ok((await page.locator('.tl-loop').count()) >= 4, 'loop range is shown');
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(2600); // about two and a half times round
     const cur = await page.evaluate(() => ({ ...window.tablab.editor.cursor }));
     await page.keyboard.press('Space');
@@ -218,7 +227,7 @@ describe('playback', () => {
     });
     await page.focus('#score');
     await page.keyboard.press('l');
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(2200);
     await page.keyboard.press('Space');
     const notes = notesOf(await scheduled(page));
@@ -241,7 +250,7 @@ describe('playback', () => {
 
   it('keeps playing while notes are typed', async () => {
     const page = await openWith(quarters({ tempo: 100, bars: 4 }));
-    await page.keyboard.press('Space');
+    await play(page);
     await page.waitForTimeout(800);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
