@@ -26,14 +26,15 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Standard notation.** Show the music as notes on a staff above the tab, or the tab alone. Sharps and flats follow the key signature.
 - **Fast keyboard entry.** Type fret numbers, move with the arrow keys, change note lengths with `-` and `=`. Every command has a shortcut (press `?` in the app to see them all).
 - **Techniques.** Hammer-ons and pull-offs, slides, bends (from a quarter to two steps, with release and pre-bend), vibrato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
-- **Playback.** Hear the tab with a plucked string sound, with a moving playhead that follows the music.
+- **The sound of real strings.** TabLab plays your tab with recordings of real instruments: an **acoustic** guitar with steel strings, a **classical** guitar with nylon strings, an **electric** guitar through a clean amp or with **distortion**, and a tenor **ukulele**. Palm mutes, hammer-ons, slides, bends and dead notes sound the way they do on the instrument, and a picked chord rings on. Choose the sound next to the volumes in the player. It is saved with the song.
+- **Playback.** A moving playhead follows the music, and you hear every note as you type it.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
-- **Loops.** Loop the current bar or any selection to practice a tricky part, or press Shift+L to pick the bars by number. It works the same in every theme, and a label above the player shows which bars loop.
+- **Loops.** Press **Loop** (or `L`) and the Loop section opens above the player. Loop the bar you are on, from any bar to any other, a part of the song such as the chorus, the whole song, or just the beats you selected. It works the same in every theme, and the backing track loops along.
 - **Backing tracks that stay in sync.** Load an MP3, M4A, WAV or OGG file. TabLab listens to it, finds how fast it was played and where bar 1 starts by comparing it with your tab, and lines the two up, also when the playing speeds up or slows down. Then change the tempo of your song as you like: the recording follows it, faster or slower, without changing its pitch.
-- **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature, and you can switch at any time with the **Theme** button.
-- **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
+- **Three themes.** **Classic** is the clean page, in light or dark (it follows your system until you pick one). **On Stage** puts your song on a stage, and the room fills up while you practice. **Retro** is a pocket screen with six pedals that you work with a foot, a finger or the keys `1` to `6`. Every theme has every feature and shows every symbol of the tab, and you can switch at any time with the **Theme** button.
+- **Opens Guitar Pro files.** Open or drop a file from Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) and pick a track. Repeats are written out, and a recording inside the file becomes the backing track. The track also brings its sound, such as a nylon guitar or a distorted one. TabLab tells you what it cannot keep, such as grace notes or tempo changes.
 - **Export.** Download a plain text tab, copy it, print it or save it as a PDF, or save the song as a `.tablab` file to share with your teacher or friends.
-- **Works offline.** After the first visit, TabLab opens without an internet connection. It can also be installed as an app from the browser menu.
+- **Works offline.** After the first visit, TabLab opens without an internet connection. A sound (0.3 to 1 MB) is kept on your device the first time you use it. TabLab can also be installed as an app from the browser menu.
 
 ## Getting started
 
@@ -66,7 +67,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 | `Shift` + `M` | Section label (Verse, Chorus, ...) |
 | `Space` | Play or pause |
 | `L` `M` `C` | Loop, metronome, count-in |
-| `Shift` + `L` | Choose the bars to loop |
+| `Shift` + `L` | Loop, and choose the bars |
 | `[` `]` | Practice speed slower or faster |
 | `Shift` + `N` | Show or hide standard notation above the tab |
 | `W` | On Stage and Retro: write the tab, or back to playing |
@@ -130,7 +131,7 @@ TABLAB_LOOK=stage npm run test:e2e    # the same in another theme: stage or retr
 TABLAB_BROWSER=webkit npm run test:e2e    # the same in another browser: webkit (Safari's engine) or firefox
 ```
 
-The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), loading a backing track, finding its tempo, dragging bar lines, that the recording and the tab sound together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes.
+The browser tests check keyboard entry, every toolbar command, playback timing (count-in, metronome, practice speed, loops, tempo changes while playing), that every sound is in tune and on time, loading a backing track, finding its tempo, dragging bar lines, that the recording and the tab sound together, the layout on phones, printing, the notation view, key signatures, custom tunings and the themes with their symbols.
 
 ## Browser support
 
@@ -138,7 +139,7 @@ Recent versions of Chrome, Edge, Firefox and Safari (desktop and mobile). Keepin
 
 ## The .tablab file format
 
-A `.tablab` file is JSON: the song settings (instrument, tuning, capo, key signature, tempo, time signature), a list of bars, each with a list of beats, each with its notes (string and fret, plus techniques), and the backing track sync settings (the audio itself is not included). See `js/core/model.js` for the full description.
+A `.tablab` file is JSON: the song settings (instrument, sound, tuning, capo, key signature, tempo, time signature), a list of bars, each with a list of beats, each with its notes (string and fret, plus techniques), and the backing track sync settings (the audio itself is not included). See `js/core/model.js` for the full description.
 
 ## Project layout
 
@@ -157,12 +158,12 @@ js/tour.js            the About page and the tour: slides, and examples drawn by
 js/core/              song data, timing and sync maths, text tab export
 js/ui/                editor commands, tab and notation drawing, saving, waveform panel
 js/looks/             the themes: the stage, the pedals, and switching between them
-js/audio/             sound engine, plucked string synthesis, finding the tempo of a recording
+js/audio/             sound engine, the recorded strings and the amps, finding the tempo of a recording
 examples/             example songs
 vendor/               alphaTab, which reads Guitar Pro files, and Signalsmith Stretch, which stretches backing tracks
-assets/               logo, app icons, pictures of the themes, and the fonts with their licenses
+assets/               logo, app icons, pictures of the themes, the sounds, and the fonts with their licenses
 tests/                unit tests and browser tests
-tools/                local server, example, image and music symbol generators
+tools/                local server, and what made the examples, the sounds, the music symbols and the images
 ```
 
 ## License
@@ -170,6 +171,8 @@ tools/                local server, example, image and music symbol generators
 [MIT](LICENSE). The example songs are original pieces written for TabLab and may be used freely.
 
 The music symbols in the notation view (clef, noteheads, rests, flags, sharps, flats and naturals) are outlines from the [Noto Music](https://fonts.google.com/noto/specimen/Noto+Music) font, copyright The Noto Project Authors, used under the [SIL Open Font License 1.1](assets/fonts/NotoMusic-OFL.txt). `tools/make-glyphs.mjs` extracts them into `js/ui/glyphs.js`.
+
+The sounds in `assets/sounds` are made from recordings that their makers gave to the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)): the acoustic and the classical guitar are the steel and nylon guitars of [Meta Open Sound](https://github.com/facebookincubator/Meta-open-sound), the electric guitar is [Electric Guitar FSBS](https://github.com/freepats/electric-guitar-FSBS-direct) from [FreePats](https://freepats.zenvoid.org), with the muted strings of [Emilyguitar](https://github.com/sfzinstruments/karoryfer.emilyguitar) by Karoryfer Lecolds, and the ukulele is a tenor [recorded by Mateusz Dąbrowski](https://github.com/freepats/ukulele1) for FreePats (its notes below middle C, for a low G or a baritone tuning, come from the nylon guitar). `tools/make-sounds.mjs` cuts, tunes and evens them out.
 
 Guitar Pro files are read with [alphaTab](https://alphatab.net) by Daniel Kuschny and contributors, used unchanged under the [Mozilla Public License 2.0](vendor/alphatab/LICENSE). Its source code is at [CoderLine/alphaTab](https://github.com/CoderLine/alphaTab).
 
