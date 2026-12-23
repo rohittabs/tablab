@@ -316,14 +316,14 @@ describe('help, files and the library', () => {
 
   it('edits with the mouse: click a string to move the cursor', async () => {
     const page = await env.open();
-    const box = await page.locator('#systems svg.tl-system').first().boundingBox();
-    const layout = await page.evaluate(() => {
-      const l = window.tablab.layout;
-      const sys = l.systems[0];
-      const meas = sys.measures[1];
-      return { x: meas.beatsX[1].x, y: sys.staffTop + 2 * 13 };
+    // The tab may be drawn again as the page settles, so find the place and the drawing together.
+    await page.waitForSelector('#systems svg.tl-system');
+    const at = await page.evaluate(() => {
+      const r = document.querySelector('#systems svg.tl-system').getBoundingClientRect();
+      const sys = window.tablab.layout.systems[0];
+      return { x: r.left + sys.measures[1].beatsX[1].x, y: r.top + sys.staffTop + 2 * 13 };
     });
-    await page.mouse.click(box.x + layout.x, box.y + layout.y);
+    await page.mouse.click(at.x, at.y);
     assert.deepEqual(await cursor(page), { m: 1, b: 1, s: 2 });
     await page.context().close();
   });

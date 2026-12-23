@@ -29,6 +29,9 @@ async function choose(page, look) {
   await page.check(`#dlg-look input[name=look][value=${look}]`, { force: true });
   await page.click('#dlg-look button[value=ok]');
   await page.waitForFunction((l) => document.documentElement.dataset.look === l && (l === 'classic' || !!window.tablab.looks.show), look);
+  // The dialog's close event comes a moment after it shuts, and gives the keys back to the tab or stage.
+  // Keys pressed before that would go to the Theme button.
+  await page.waitForFunction(() => !document.querySelector('#dlg-look').open && ['score', 'show'].includes(document.activeElement && document.activeElement.id));
 }
 
 describe('choosing a theme', () => {

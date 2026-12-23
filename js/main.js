@@ -564,6 +564,16 @@ engine.addEventListener('ended', () => {
   if (playStart && !editor.anchor && playStart.m < editor.song.measures.length) editor.setCursor(playStart.m, Math.min(playStart.b, editor.song.measures[playStart.m].beats.length - 1));
 });
 engine.addEventListener('error', (e) => toast(e.detail));
+// The browser holds the sound back (no tap yet, or a call or another app has it): the next tap or key
+// switches it on, and the music, which waits on the audio clock, starts right then.
+engine.addEventListener('blocked', () => {
+  toast('Tap anywhere or press a key to switch the sound on.', 4000);
+  const wake = () => {
+    if (engine.ctx && engine.ctx.state !== 'running') engine.ctx.resume().catch(() => {});
+  };
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, wake, { once: true, capture: true });
+});
+engine.addEventListener('fallback', () => toast('The backing track now plays through the browser\'s own player, so it may be a few milliseconds off.', 4000));
 
 function setSpeed(v) {
   v = Math.round(Math.min(MAX_SPEED, Math.max(MIN_SPEED, v)) * 100) / 100;

@@ -276,4 +276,33 @@ describe('playback', () => {
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });
+
+  it('plays in time once the browser lets the sound on, even if it holds it back at first', async () => {
+    const page = await openWith(quarters({ tempo: 120 }));
+    // As on a phone before the first tap, or during a call: resume() waits and waits.
+    await page.evaluate(async () => {
+      const e = window.tablab.engine;
+      e.ensureContext();
+      await e.ctx.suspend();
+      e.ctx.realResume = e.ctx.resume;
+      e.ctx.resume = () => new Promise(() => {});
+    });
+    await page.evaluate(() => window.tablab.startPlayback(0, { countIn: 0 }));
+    assert.equal(await page.evaluate(() => window.tablab.engine.state), 'playing', 'not stuck starting');
+    assert.match(await page.textContent('#toast'), /switch the sound on/);
+    assert.equal(await page.evaluate(() => window.tablab.engine.position().tick), 0, 'waiting at the start');
+    // The next tap switches it on, and the music starts from the first beat in time.
+    await page.evaluate(() => {
+      const ctx = window.tablab.engine.ctx;
+      ctx.resume = ctx.realResume;
+    });
+    await page.mouse.click(5, 300);
+    await page.waitForFunction(() => window.tablab.engine.ctx.state === 'running');
+    await page.waitForTimeout(1200);
+    const notes = notesOf(await scheduled(page));
+    assert.ok(notes.length >= 3, 'notes: ' + notes.length);
+    assertSteps(notes.slice(0, 3), 0.5);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
 });

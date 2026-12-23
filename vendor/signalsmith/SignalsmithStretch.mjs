@@ -114,13 +114,17 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 						previous.rate = (obj.input - previous.input)/(obj.output - previous.output);
 					}
 	
+					// TabLab patch: only segments that have already started are dropped here, as in process().
+					// Upstream dropped them up to the new segment's outputTime, so a segment planned for later
+					// started straight away (from the wrong place in the recording).
+					let nowOutput = currentTime + this.outputLatencySeconds;
 					let currentMapSegment = this.timeMap[0];
-					while (this.timeMap.length > 1 && this.timeMap[1].output <= outputTime) {
+					while (this.timeMap.length > 1 && this.timeMap[1].output <= nowOutput) {
 						this.timeMap.shift();
 						currentMapSegment = this.timeMap[0];
 					}
 					let rate = (currentMapSegment.active ? currentMapSegment.rate : 0);
-					let inputTime = currentMapSegment.input + (outputTime - currentMapSegment.output)*rate;
+					let inputTime = currentMapSegment.input + (nowOutput - currentMapSegment.output)*rate;
 					this.timeIntervalCounter = this.timeIntervalSamples;
 					this.port.postMessage(['time', inputTime]);
 					

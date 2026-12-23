@@ -17,6 +17,10 @@ import { bendTimes } from '../core/bends.js';
 import { buildEvents, measureAtTick, soundingPitch } from '../core/timing.js';
 
 const LOOKAHEAD = 0.14; // seconds scheduled ahead
+const RESUME_WAIT_MS = 1500; // how long play() waits for the browser to switch the sound on
+// The most memory a recording may take in the stretch node: past this it is stretched in mono, and
+// past that again it is left to the <audio> element.
+const MAX_EXACT_BYTES = 256 * 1024 * 1024;
 // Recordings up to this long are stretched by TabLab itself (see _loadStretch). Longer ones would need
 // too much memory, so the browser's own <audio> element plays them.
 const MAX_EXACT_SECONDS = 20 * 60;
@@ -389,12 +393,23 @@ export class AudioEngine extends EventTarget {
   _followAnchors() {
     if (!this.exact || this.state === 'stopped' || !this.anchors.length || !this.song || !this.song.backingTrack || this.trackOn === null) return;
     const now = this.ctx.currentTime;
+    const { anchors } = this;
+    // The anchor in force now is the last one made that has started (as in _anchorAt). Only anchors
+    // made after it can still change what is heard.
+    let i = anchors.length - 1;
+    while (i >= 0 && anchors[i].fromR > now) i--;
     const parts = [];
-    const current = this._anchorAt(now);
-    if (current.fromR <= now) parts.push({ at: now, a: current });
+    if (i >= 0) parts.push({ at: now, a: anchors[i] });
     else this.stretch.schedule({ active: false, outputTime: now });
-    for (const a of this.anchors) if (a.fromR > now) parts.push({ at: a.fromR, a });
-    // Each part replaces whatever was planned from its time on, so they go in time order.
+    for (let j = i + 1; j < anchors.length; j++) parts.push({ at: anchors[j].fromR, a: anchors[j] });
+    // The next jump back of a loop is planned now as well, so it comes on time even if the page is
+    // too busy then to plan it (the jump the scheduler makes later lands on the same moment).
+    const last = anchors[anchors.length - 1];
+    if (this.loop && this.loopStartTime !== null) {
+      const at = last.R0 + (this.endTime - last.A0) / last.rate;
+      if (at > Math.max(now, last.fromR) + 0.001) parts.push({ at, a: { R0: at, A0: this.loopStartTime, rate: last.rate } });
+    }
+    // Each part replaces whatever was planned from its time on, so they go in the order they were made.
     for (const { at, a } of parts) this.stretch.schedule({ active: true, outputTime: at, input: a.A0 + (at - a.R0) * a.rate, rate: a.rate });
   }
 
@@ -402,7 +417,9 @@ export class AudioEngine extends EventTarget {
   audibleTime() {
     const ctx = this.ctx;
     if (!ctx) return 0;
-    if (ctx.getOutputTimestamp) {
+    // The output timestamp keeps counting while the sound is switched off: then nothing is heard,
+    // and the clock stands where it stopped.
+    if (ctx.getOutputTimestamp && ctx.state === 'running') {
       const ts = ctx.getOutputTimestamp();
       if (ts && ts.contextTime > 0 && ts.performanceTime > 0) {
         return ts.contextTime + Math.max(0, performance.now() - ts.performanceTime) / 1000;
@@ -424,13 +441,17 @@ export class AudioEngine extends EventTarget {
     this.prepare(song);
     const ctx = this.ctx;
     if (ctx.state !== 'running') {
-      try {
-        await ctx.resume();
-      } catch (e) {
-        /* ignore */
-      }
+      // Some browsers keep sound off until a tap, or while a call or another app holds it, and
+      // resume() then waits. Play on regardless: every sound is timed on the AudioContext clock,
+      // which stands still until the sound comes on, so the music starts in step whenever it does.
+      let timer;
+      await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => (timer = setTimeout(r, RESUME_WAIT_MS)))]);
+      clearTimeout(timer);
+      if (token !== this._token) return;
+      if (ctx.state !== 'running') this.dispatchEvent(new Event('blocked'));
     }
     if (token !== this._token) return;
+    this._playOpts = opts;
     this.song = song;
     this.timeline = timeline;
     this.map = map;
@@ -555,6 +576,7 @@ export class AudioEngine extends EventTarget {
     // A new song tempo stretches the recording: it plays faster or slower from here on.
     const rate = map.playRate(this.speed);
     if (Math.abs(rate - this.rate) > 1e-9) this._setRate(rate);
+    else this._followAnchors(); // the loop may end somewhere else now
     return 'ok';
   }
 
@@ -915,13 +937,44 @@ export class AudioEngine extends EventTarget {
       this.stretchGain.connect(this.trackBus);
       node.setUpdateInterval(0.05);
       this.stretchLatency = await node.latency();
+      // If the audio thread code ever fails, the <audio> element takes over (see _stretchFailed).
+      node.addEventListener('processorerror', () => this._stretchFailed());
       this.stretch = node;
     }
     await this.stretch.dropBuffers();
-    const channels = [];
-    for (let c = 0; c < Math.min(2, audio.numberOfChannels); c++) channels.push(audio.getChannelData(c).slice());
+    const stereo = Math.min(2, audio.numberOfChannels);
+    const bytes = audio.length * 4;
+    let channels;
+    if (bytes * stereo <= MAX_EXACT_BYTES) {
+      channels = [];
+      for (let c = 0; c < stereo; c++) channels.push(audio.getChannelData(c).slice());
+    } else if (bytes <= MAX_EXACT_BYTES) {
+      const all = [];
+      for (let c = 0; c < audio.numberOfChannels; c++) all.push(audio.getChannelData(c));
+      channels = [mixToMono(all)];
+    } else {
+      return false;
+    }
     await this.stretch.addBuffers(channels, channels.map((ch) => ch.buffer));
     return true;
+  }
+
+  /**
+   * The stretch node has stopped working: play the recording with the <audio> element from now on,
+   * carrying on from the same place if the music is playing.
+   */
+  _stretchFailed() {
+    if (!this.exact) return;
+    const playing = this.state === 'playing';
+    const pos = playing ? this.position() : null;
+    this.exact = false;
+    this.stretchGain.gain.cancelScheduledValues(0);
+    this.stretchGain.gain.value = 0;
+    this._applyVolumes();
+    this.dispatchEvent(new Event('fallback'));
+    if (playing && pos && this._playOpts) {
+      this.play({ ...this._playOpts, song: this.song, timeline: this.timeline, map: this.map, loop: this.loop, startTick: pos.tick, countInBars: 0, speed: this.speed });
+    }
   }
 
   /**

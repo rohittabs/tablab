@@ -13,9 +13,12 @@ const STEP = 0.5; // one click per beat at 120 BPM
 // run this file with TEST_SAMPLE_RATE=48000 too. 0 keeps the browser's own choice.
 const GRAPH_RATE = Number(process.env.TEST_SAMPLE_RATE || 0);
 
-function pulses(seconds = 12) {
+/** A click track. `keep(t)` can leave out some clicks, so that playing the wrong part of it shows. */
+function pulses(seconds = 12, keep = () => true, extra = []) {
   const out = new Float32Array(seconds * SR);
-  for (let t = FIRST; t < seconds - 0.2; t += STEP) {
+  const times = [];
+  for (let t = FIRST; t < seconds - 0.2; t += STEP) if (keep(t)) times.push(t);
+  for (const t of [...times, ...extra]) {
     const s0 = Math.round(t * SR);
     for (let j = 0; j < 0.03 * SR; j++) out[s0 + j] = 0.9 * Math.exp(-j / (0.004 * SR)) * (j < 30 ? 1 : Math.sign(Math.sin(j * 0.7)));
   }
@@ -31,7 +34,7 @@ after(async () => {
 });
 
 /** exact: false plays the recording with the browser's <audio> element, as when TabLab cannot stretch it itself. */
-async function prepare(speed, songTempo = 120, { exact = true } = {}) {
+async function prepare(speed, songTempo = 120, { exact = true, keep, extra } = {}) {
   const page = await env.open({ sampleRate: GRAPH_RATE });
   await page.evaluate(
     ({ FIRST, songTempo, exact }) => {
@@ -44,7 +47,7 @@ async function prepare(speed, songTempo = 120, { exact = true } = {}) {
     { FIRST, songTempo, exact },
   );
   await page.click('#btn-track');
-  await page.setInputFiles('#file-audio', { name: 'pulses.wav', mimeType: 'audio/wav', buffer: pulses() });
+  await page.setInputFiles('#file-audio', { name: 'pulses.wav', mimeType: 'audio/wav', buffer: pulses(12, keep, extra) });
   await page.waitForFunction(() => window.tablab.engine.track && window.tablab.engine.track.peaks, null, { timeout: 10000 });
   await page.evaluate(async (speed) => {
     const e = window.tablab.engine;
@@ -198,6 +201,76 @@ describe('backing track sync accuracy', () => {
     const worst = Math.max(...errs.map(Math.abs));
     console.log(`  loop: ${errs.length} clicks, ${loops} clock anchors, mean ${ms(mean)} ms, worst ${ms(worst)} ms, all: ${errs.map(ms).join(' ')}`);
     assert.ok(worst < 0.01, `worst error ${ms(worst)} ms`);
+    await page.context().close();
+  });
+
+  it('stays in sync when the page is too busy to keep up at the end of a loop', async () => {
+    // A phone drawing a big score, or garbage collection, can hold up the page for longer than the
+    // music is planned ahead. The recording must still jump back at the right moment.
+    // An extra click just before bar 2 must never be heard: it is there to catch a jump that comes early.
+    const page = await prepare(1, 120, { keep: (t) => t >= 2.9 && t < 4.9, extra: [2.93] });
+    await page.evaluate(() => window.tablab.editor.setCursor(1, 0)); // loop bar 2: 3.0 s to 5.0 s in the file
+    await page.focus('#score');
+    await page.keyboard.press('l');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.tablab.engine.state === 'playing');
+    // Freeze the page for 400 ms across each of the next two loop ends.
+    const frozen = await page.evaluate(() => new Promise((resolve) => {
+      const e = window.tablab.engine;
+      const times = [];
+      const wrapAt = () => e._ctxAt(e.endTime);
+      let next = wrapAt();
+      const check = () => {
+        const now = e.ctx.currentTime;
+        if (now > next - 0.25) {
+          const until = performance.now() + 400;
+          while (performance.now() < until) { /* busy */ }
+          times.push(next);
+          if (times.length === 2) return resolve(times);
+          next = next + (e.endTime - e.loopStartTime) / e.rate;
+        }
+        setTimeout(check, 5);
+      };
+      check();
+    }));
+    // Then listen for two more seconds. Only bar 2 of the file has clicks, so if the recording jumped back
+    // late it would play on into bar 3 and a click would be missing, and if it jumped early the extra
+    // click would be heard.
+    await page.waitForTimeout(2400);
+    const from = frozen[0] - 0.6;
+    const errs = await errors(page, from);
+    const gaps = await page.evaluate(({ f, to }) => {
+      const on = window.__onsets.filter((c) => c >= f && c < to);
+      return on.slice(1).map((c, i) => c - on[i]);
+    }, { f: from, to: frozen[1] + 2.3 });
+    await page.keyboard.press('Space');
+    const worst = Math.max(...errs.map(Math.abs));
+    console.log(`  busy page at the loop end: worst ${ms(worst)} ms, time between clicks through both freezes: ${gaps.map(ms).join(' ')}`);
+    assert.ok(gaps.length >= 9, 'clicks heard: ' + (gaps.length + 1));
+    for (const g of gaps) assert.ok(Math.abs(g - STEP) < 0.01, `a click came ${ms(g)} ms after the one before`);
+    assert.ok(worst < 0.01, `worst error ${ms(worst)} ms`);
+    await page.context().close();
+  });
+
+  it("carries on with the browser's own player if TabLab's stretch stops working", async () => {
+    const page = await prepare(1);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(1500);
+    const failedAt = await page.evaluate(() => {
+      window.tablab.engine._stretchFailed();
+      return window.tablab.engine.ctx.currentTime;
+    });
+    await page.waitForTimeout(3500);
+    const st = await page.evaluate(() => ({ exact: window.tablab.engine.exact, playing: window.tablab.engine.state, toast: document.querySelector('#toast').textContent }));
+    const errs = await errors(page, failedAt + 0.6);
+    await page.keyboard.press('Space');
+    const worst = Math.max(...errs.map(Math.abs));
+    console.log(`  after the stretch fails: ${errs.length} clicks, worst ${ms(worst)} ms, all: ${errs.map(ms).join(' ')}`);
+    assert.deepEqual({ exact: st.exact, playing: st.playing }, { exact: false, playing: 'playing' });
+    assert.match(st.toast, /own player/);
+    assert.ok(errs.length >= 5, 'clicks heard: ' + errs.length);
+    assert.ok(worst < 0.03, `worst error ${ms(worst)} ms`);
+    assert.deepEqual(page.errors, []);
     await page.context().close();
   });
 
