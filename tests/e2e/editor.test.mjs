@@ -366,12 +366,20 @@ describe('help, files and the library', () => {
 
   it('edits with the mouse: click a string to move the cursor', async () => {
     const page = await env.open();
-    // The tab may be drawn again as the page settles, so find the place and the drawing together.
+    // The tab may be drawn again as the page settles, and in Retro it comes in like a sheet of paper: wait until it lies still.
     await page.waitForSelector('#systems svg.tl-system');
-    const at = await page.evaluate(() => {
-      const r = document.querySelector('#systems svg.tl-system').getBoundingClientRect();
-      const sys = window.tablab.layout.systems[0];
-      return { x: r.left + sys.measures[1].beatsX[1].x, y: r.top + sys.staffTop + 2 * 13 };
+    const at = await page.evaluate(async () => {
+      const place = () => {
+        const r = document.querySelector('#systems svg.tl-system').getBoundingClientRect();
+        const sys = window.tablab.layout.systems[0];
+        return { x: r.left + sys.measures[1].beatsX[1].x, y: r.top + sys.staffTop + 2 * 13 };
+      };
+      for (let was = place(); ; ) {
+        await new Promise((r) => setTimeout(r, 100));
+        const now = place();
+        if (now.x === was.x && now.y === was.y) return now;
+        was = now;
+      }
     });
     await page.mouse.click(at.x, at.y);
     assert.deepEqual(await cursor(page), { m: 1, b: 1, s: 2 });
