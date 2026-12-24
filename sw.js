@@ -3,7 +3,7 @@
 
 // The version of TabLab. The pages have it in the address of every script and style sheet (js/main.js?v=7), so that
 // they never start with files of two versions. `node tools/version.mjs` changes it everywhere.
-const VERSION = 7;
+const VERSION = 8;
 const CACHE = `tablab-v${VERSION}`;
 
 // Everything the app needs to start. Keep in sync with the files in the repository
