@@ -278,6 +278,8 @@ describe('playback', () => {
       await page.waitForFunction(([t, id]) => window.tablab.editor.song.title === t && window.tablab.editor.song.id !== id, [name, before]);
       await page.focus('#score');
       await page.keyboard.press('Space');
+      // The first time, the sound of the instrument has to load and be unpacked before it starts.
+      await page.waitForFunction(() => window.tablab.engine.state === 'playing');
       await page.waitForTimeout(1200);
       assert.equal(await page.evaluate(() => window.tablab.engine.state), 'playing', name);
       await page.keyboard.press('Space');

@@ -196,7 +196,11 @@ export async function listenIn(page) {
         return true;
       }
     });`;
+    // WebKit on Linux can lock up when a worklet is added just as the sound starts, so hold the sound meanwhile.
+    // (On a Mac it cannot: there the audio thread never waits for the worklet.)
+    await ctx.suspend();
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    ctx.resume();
     const tape = new AudioWorkletNode(ctx, 'tape', { numberOfInputs: 2, channelCount: 1, channelCountMode: 'explicit' });
     const mute = ctx.createGain();
     mute.gain.value = 0;
