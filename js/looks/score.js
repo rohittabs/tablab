@@ -79,9 +79,10 @@ export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 /
  * `dots` the staccato beats, each with the string `s` that its dot goes over and the note `n` there (null when that
  * string is only held).
  * A note is { t, d, s, f, text, bend, prebend, release, to, toFret, hammer, pull, soft, muted, dead, vibrato, ghost,
- * harmonic }, where `d` is how long it sounds, `to` which way it slides (1 up, -1 down) and `toFret` the fret it
+ * harmonic, dot }, where `d` is how long it sounds, `to` which way it slides (1 up, -1 down) and `toFret` the fret it
  * slides to (null when it slides out), `hammer` joins it to the next note on its string without picking (a
- * hammer-on, or a pull-off when `pull` is set), and `soft` is a note reached by a hammer-on, pull-off or slide.
+ * hammer-on, or a pull-off when `pull` is set), `soft` is a note reached by a hammer-on, pull-off or slide, and
+ * `dot` is the note that a staccato dot stands over.
  */
 export function playScore(song, timeline) {
   let beats = 0;
@@ -110,6 +111,7 @@ export function playScore(song, timeline) {
       if (!beat.palmMute) muted = null;
       else if (muted) muted.d = t + d - muted.t;
       else mutes.push((muted = { t, d }));
+      const dot = staccatoString(beat);
       const notes = beat.notes.filter((n) => !isHeld(song, m, b, n)).map((n) => {
         const prev = previousNote(song, m, b, n.string);
         // Where it goes at its end: which way it slides, and whether it joins the next one.
@@ -135,13 +137,13 @@ export function playScore(song, timeline) {
           vibrato: !!n.vibrato,
           ghost: !!n.ghost,
           harmonic: !!n.harmonic,
+          dot: n.string === dot,
         };
         by[n.string].push(note);
         return note;
       });
       if (notes.length) groups.push({ t, d, m, b, notes, strum: beat.strum || '' });
-      const s = staccatoString(beat);
-      if (s >= 0) dots.push({ t, d, s, n: notes.find((n) => n.s === s) || null });
+      if (dot >= 0) dots.push({ t, d, s: dot, n: notes.find((n) => n.dot) || null });
     });
   });
   return {

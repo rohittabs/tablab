@@ -7,11 +7,13 @@ import { createBeat, createMeasure, createSong, normalizeSong } from '../../js/c
 import { buildTimeline } from '../../js/core/timing.js';
 import { beatAt, bendHeight, bendTop, feelAt, lastAt, legatoLetter, playScore, rise, slideFret, swing, unroll, unrollSpans } from '../../js/looks/score.js';
 import { PALETTES, paletteKey } from '../../js/looks/palettes.js';
-import { symbols } from '../symbols.mjs';
+import { crowded, symbols } from '../symbols.mjs';
 
-// The screen draws on a canvas. Cutting a song into lines does not need one, so an empty stand-in will do.
+// The themes draw on a canvas. These tests only look at what goes where, so an empty stand-in will do.
 globalThis.document = { createElement: () => ({ getContext: () => ({ canvas: {} }) }) };
+globalThis.Path2D = class {};
 const { Screen } = await import('../../js/looks/retro-lcd.js');
+const { Strings } = await import('../../js/looks/stage-strings.js');
 
 const dir = new URL('../../examples/', import.meta.url);
 const every = normalizeSong(symbols());
@@ -180,4 +182,108 @@ test('hammer-ons, pull-offs and slides are told apart, as in written tab', () =>
   assert.equal(slideFret(down, 1), 4);
   assert.equal(slideFret(out, 1), 7, 'a slide out falls five frets, as it sounds');
   assert.equal(slideFret(h, 0.8), 5, 'only slides count');
+});
+
+const CROWDS = ['guitar', 'ukulele'].flatMap((instrument) => [[instrument, false], [instrument, true]]);
+
+test('Retro: signs, chord names and staccato dots never cover each other', () => {
+  /** The screen, keeping track of which text or dot every dot of it belongs to. */
+  class Paper extends Screen {
+    fit(width, height, dpr, p) {
+      this.W = Math.floor((width * dpr) / p);
+      this.H = Math.floor((height * dpr) / p);
+    }
+
+    each(x, y, w, h, fn) {
+      for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) fn(`${Math.round(x) + i} ${Math.round(y) + j}`);
+    }
+
+    px(x, y, w = 1, h = 1) {
+      const sign = this.sign || (w === 3 && h === 3 ? this.add('dot') : null);
+      this.each(x, y, w, h, (at) => {
+        this.dark.set(at, sign);
+        sign?.dots.push(at);
+      });
+    }
+
+    off(x, y, w = 1, h = 1) {
+      this.each(x, y, w, h, (at) => this.dark.delete(at));
+    }
+
+    text(text, x, y, a, cut) {
+      this.sign = this.add(text);
+      super.text(text, x, y, a, cut);
+      this.sign = null;
+    }
+
+    add(name) {
+      this.drawn.push({ name, dots: [] });
+      return this.drawn.at(-1);
+    }
+  }
+  const shown = new Set();
+  for (const [instrument, short] of CROWDS) {
+    const score = scoreOf(normalizeSong(crowded(instrument, short)));
+    for (const [w, h] of [[1010, 780], [760, 512], [662, 502], [560, 330], [430, 210], [350, 300]]) {
+      const screen = Object.create(Paper.prototype);
+      screen.layout(w, h, 2, score);
+      screen._cut(null);
+      screen.on = 0;
+      screen.lines.forEach((line, i) => {
+        Object.assign(screen, { rows: [i], dark: new Map(), drawn: [], sign: null });
+        screen._line(0, 1, { t: line.t0, live: false, loop: null, rate: 1.5, from: 0, now: 0 });
+        for (const { name, dots } of screen.drawn) {
+          shown.add(name);
+          const whole = dots.every((at) => screen.dark.get(at)?.name === name);
+          assert.ok(whole, `${name} is covered in line ${i + 1} at ${w} by ${h}, ${instrument}${short ? ', staccato' : ''}`);
+        }
+      });
+    }
+  }
+  for (const name of ['dot', 'full', '½', '¼', 'H', 'P', 'Am', 'Dm7', 'Fmaj7']) assert.ok(shown.has(name), `${name} is shown`);
+});
+
+test('On Stage: signs, chord names and staccato dots never cover each other, at any moment of the song', () => {
+  const room = { line: '#fff', disc: '#fff', num: '#000' };
+  const signs = new Set(['H', 'P', 'full', '½', '¼']);
+  const shown = new Set();
+  for (const [instrument, short] of CROWDS) {
+    const score = scoreOf(normalizeSong(crowded(instrument, short)));
+    const names = new Set(score.labels.map((l) => l.text));
+    for (const [w, h, head] of [[1280, 684, 70], [1440, 700, 70], [390, 480, 60], [844, 300, 40]]) {
+      let boxes = [];
+      let box = null;
+      // Remembers the badge that is being drawn until its text comes, then what it says and where it is.
+      const pen = {
+        globalAlpha: 1,
+        font: '',
+        measureText: (text) => ({ width: String(text).length * parseFloat(pen.font.match(/([\d.]+)px/)[1]) * 0.45 }),
+        roundRect: (x, y, width, height) => (box = [x, y, x + width, y + height]),
+        add: (name, at) => pen.globalAlpha > 0.4 && boxes.push({ name, box: at }), // what fades makes way for the next
+        arc: (x, y, r) => pen.add('dot', [x - r, y - r, x + r, y + r]),
+        fillText(text, x, y) {
+          const [half, high] = [pen.measureText(text).width / 2, parseFloat(pen.font.match(/([\d.]+)px/)[1]) * 0.36];
+          if (names.has(text)) pen.add(text, [x - half, y - high, x + half, y + high]);
+          else if (signs.has(text)) pen.add(text, box);
+        },
+      };
+      const g = new Proxy(pen, { get: (o, key) => (key in o ? o[key] : () => {}) });
+      const strings = new Strings();
+      strings.layout(w, h, { head }, score);
+      Object.assign(strings, { end: w, spotFor: room });
+      for (let t = 0; t < score.length; t += 0.03) {
+        if (score.groups.some((q) => t >= q.t && t < q.t + 0.3)) continue; // a note swells for a moment when it is struck
+        boxes = [];
+        strings.draw(g, { room, score, calm: false, time: t * 700, t, live: true, loop: null, rate: 1.5, from: 0 });
+        for (const { name } of boxes) shown.add(name);
+        for (const [i, a] of boxes.entries()) {
+          for (const b of boxes.slice(i + 1)) {
+            const apart = Math.max(a.box[0] - b.box[2], b.box[0] - a.box[2], a.box[1] - b.box[3], b.box[1] - a.box[3]);
+            assert.ok(apart > -2, `${a.name} and ${b.name} overlap by ${(-apart).toFixed(1)} px at ${t.toFixed(2)}, ${w} by ${h}, ${instrument}${short ? ', staccato' : ''}`);
+          }
+        }
+      }
+    }
+  }
+  for (const name of ['dot', 'Am', 'Dm7', 'Fmaj7', ...signs]) assert.ok(shown.has(name), `${name} is shown`);
 });

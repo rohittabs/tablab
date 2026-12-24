@@ -64,11 +64,23 @@ export class Strings {
     this.parts = this.markY + 11 < h; // a very low stage has no room for their names
   }
 
+  /** How high a note reaches over its string while it is played, with vibrato and its staccato dot if it has them, in pixels. */
+  _top(n) {
+    return (n.dot ? staccatoReach(this) : this.r * 1.18) + (n.vibrato ? this.gap * 0.15 : 0);
+  }
+
   /** How high the signs of a note reach over its string, in pixels. */
   _reach(n) {
     const { gap, r } = this;
-    if (n.bend) return bendHeight(n) * gap + r * 1.18 + badgeSize(r) * 2 + 3;
-    return n.hammer ? r * 1.83 + badgeSize(r) * 1.35 : 0;
+    const badge = badgeSize(r);
+    const letter = n.hammer ? r * 1.83 + badge * 1.35 : 0;
+    if (n.bend) return Math.max(bendHeight(n) * gap + this._top(n), letter) + badge * 2 + 3;
+    return Math.max(letter, n.hammer && n.dot ? this._top(n) + badge * 2 + 1 : 0);
+  }
+
+  /** From 0 to 1 as a sign at px comes up to the line: by the time it meets the note there it has to be over it. */
+  _near(px) {
+    return clamp(1 - (px - this.x - badgeSize(this.r) * 1.15 - this.gap * 0.2) / (this.r * 1.2), 0, 1);
   }
 
   y(s) {
@@ -110,11 +122,11 @@ export class Strings {
     for (const [q, at] of shown) this._tails(g, q, at, rate);
     for (const [item, at] of rests) drawRest(g, this, item, Math.max(this.x, this.along(at)), item === rest ? this.leave : this._far(at));
     this._notes(g, shown, rate);
-    this._dots(g, dots, rate);
+    const dotted = this._dots(g, dots, rate);
     drawWords(g, this, to);
     g.globalAlpha = 0.95;
     g.fillStyle = s.room.line;
-    g.fillRect(this.x - 1, this.top - this.gap * 0.52, 2, this.gap * 0.2);
+    if (!dotted) g.fillRect(this.x - 1, this.top - this.gap * 0.52, 2, this.gap * 0.2);
     g.fillRect(this.x - 1, this.bottom + this.gap * 0.36, 2, this.gap * 0.4);
     g.globalAlpha = 1;
   }
@@ -254,8 +266,14 @@ export class Strings {
     const top = start + bendTop(n, sec) * n.d * this.beat;
     if (top < x - r * 2) return;
     // At the line the fret number has gone up with the string, so the sign sits higher there.
-    const near = clamp(1 - (top - x) / (r * 2.6), 0, 1);
-    const y = this.y(n.s) - bendHeight(n) * gap - lerp(gap * 0.15, r * 1.18, near) - badgeSize(r) - 3;
+    let up = bendHeight(n) * gap + lerp(gap * 0.15, this._top(n), this._near(top));
+    if (n.prebend) up = Math.max(up, this._top(n)); // bent from the start: right over the number
+    const badge = badgeSize(r);
+    if (n.hammer) { // over the bow to the next note, and over its letter
+      const close = Math.abs(start + (n.d * this.beat) / 2 - top) < badge * 3;
+      up = Math.max(up, r * 1.83 + (close ? badge * 1.35 : 0));
+    }
+    const y = this.y(n.s) - up - badge - 3;
     drawBadge(g, this, Math.max(x, top), y, bendLabel(n.bend), top < x ? clamp(1 - (x - top) / (r * 2), 0, 1) : 1);
   }
 
@@ -264,9 +282,9 @@ export class Strings {
    * The second note is not picked.
    */
   _legato(g, n, start, end) {
-    const { r, x } = this;
+    const { gap, r, x } = this;
     const y = this.y(n.s) - r * 1.2;
-    const a = Math.max(x, start + r * 0.7);
+    const a = Math.max(x + (n.dot ? gap * 0.3 : 0), start + r * 0.7);
     const b = end - r * 0.7;
     if (b - a < 4) return;
     const mid = (start + end) / 2;
@@ -284,8 +302,12 @@ export class Strings {
     g.stroke();
     // The letter rides the top of the bow until it reaches the line, then stays there until the note ends.
     if (mid < x - r * 2) return;
-    const ly = y - lift * 0.5 - badgeSize(r) * 0.35; // sitting on top of the bow
-    drawBadge(g, this, Math.max(x, mid), ly, legatoLetter(n), mid < x ? clamp(1 - (x - mid) / (r * 2), 0, 1) : 1);
+    const badge = badgeSize(r);
+    const near = this._near(mid);
+    let ly = y - lift * 0.5 - badge * 0.35; // sitting on top of the bow
+    if (n.dot) ly = Math.min(ly, this.y(n.s) - near * (this._top(n) + badge + 1)); // and over the staccato dot at the line
+    // A note that bends goes up there itself, so there the letter makes way for it.
+    drawBadge(g, this, Math.max(x, mid), ly, legatoLetter(n), n.bend ? 1 - near : clamp(1 - (x - mid) / (r * 2), 0, 1));
   }
 
   /**
@@ -333,15 +355,22 @@ export class Strings {
     }
   }
 
-  /** The staccato dots, each over its note, or over a string that is held and let go early. */
+  /**
+   * The staccato dots, each over its note, or over a string that is held and let go early.
+   * True when one of them is where the mark over the line goes.
+   */
   _dots(g, dots, rate) {
     const { t, live } = this.s;
+    let mark = false;
     for (const [{ s, n }, at] of dots) {
       const on = live && at <= t;
+      const x = on ? this.x : this.along(at);
       const y = this.y(s) + (n && on ? this._push(n) : 0);
       const r = n ? this._size(n, on ? (t - at) / rate : null) * (n.harmonic ? DIAMOND : 1) : this.r;
-      drawStaccato(g, this, on ? this.x : this.along(at), y, r, on ? this.leave : this._far(at));
+      drawStaccato(g, this, x, y, r, on ? this.leave : this._far(at));
+      mark ||= x < this.x + this.gap * 0.2 && y - r < this.top + this.gap * 0.18;
     }
+    return mark;
   }
 
   /** What is written on a note, `u` (0 to 1) through it: while it slides, its number counts the frets it passes. */

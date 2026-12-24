@@ -66,3 +66,26 @@ export const symbols = () => ({
   ],
   backingTrack: null,
 });
+
+/**
+ * Bends, hammer-ons, pull-offs and palm mutes right under chord names, where the signs have to make room for
+ * each other. Every note is staccato when `short` is set.
+ */
+export function crowded(instrument, short) {
+  const low = instrument === 'ukulele' ? '2:3 3:3' : '4:3 5:3';
+  const b = (text, name, more) => beat(short ? text.replace(/\d:\S+/g, '$&,staccato') : text, { ...(name && { text: name }), ...more });
+  return {
+    ...symbols(),
+    id: `crowded-${instrument}-${short ? 'short' : 'long'}`,
+    title: 'All at once',
+    instrument,
+    tuning: instrument === 'ukulele' ? [69, 64, 60, 67] : [64, 59, 55, 50, 45, 40],
+    measures: [
+      { section: 'Solo', beats: [b('q 1:8,bend=2', 'Am'), b('q 0:8,bend=1', 'Dm7'), b('e 0:7,hammer', 'F'), b('e 0:8'), b('q 1:6,bend=1,prebend', 'G')] },
+      { section: 'Licks', beats: [b('q 0:8,bend=2,release,hammer', 'Am7'), b('q 0:5'), b('q 0:8,bend=0.5,prebend', 'C'), b('q 2:7,bend=1,vibrato,hammer')] },
+      { beats: [b('h 2:5', 'Fmaj7'), b('q 0:7,bend=2,prebend', 'Em'), b('q 0:7,hammer', 'E')] },
+      { section: 'Low', beats: [b('q 0:5 1:5,hammer', 'Am'), b('q 1:7'), b(`q ${low}`, '', PM), b(`q ${low}`, 'G5', PM)] },
+      { beats: [b('h 1:8,bend=2,release,hammer', 'Am'), b('q 1:5'), b('q 0:12,harmonic', 'A')] },
+    ],
+  };
+}

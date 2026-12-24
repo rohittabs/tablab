@@ -24,14 +24,23 @@ function face(n) {
   return { text: n.text, wide: numberWidth(n.text) };
 }
 
+/** How far H, P or the size of a bend reaches over the string of its note, with `sp` dots between two strings. */
+const reach = (n, sp) => Math.max(n.hammer ? 17 : 0, n.bend ? Math.max(Math.round(bendHeight(n) * sp) + 10, n.dot ? 18 : 0) : 0);
+
 export class Screen extends Dots {
   /** Fit the screen to w by h pixels. The dots are as big as they can be with two lines of tab in view. */
   layout(w, h, dpr, score) {
     this.score = score;
     const gaps = score.strings - 1;
-    // Chord names share their row with P.M., and get one of their own when the two are in each other's way.
-    this.extra = score.mutes.some((m) => score.labels.some((l) => l.t > m.t - 0.75 && l.t < m.t + m.d + 0.25)) ? 9 : 0;
+    const most = gaps === 3 ? 18 : 15; // the most there is between two strings
     this.over = OVER + (score.dots.some((dot) => dot.s === 0) ? STACCATO : 0);
+    // Chord names share their row with P.M., and move up when that, H, P or the size of a bend is in their way.
+    const named = (from, to) => score.labels[lastAt(score.labels, to + 0.25)]?.t > from - 0.75;
+    this.extra = score.mutes.some((m) => named(m.t, m.t + m.d)) ? 9 : 0;
+    for (const n of score.groups.flatMap((q) => q.notes)) {
+      const high = Math.max(...[9, 10, most].map((sp) => Math.min(reach(n, sp), this.over + 4) - n.s * sp)); // over the highest string
+      if (high + 8 > this.over + this.extra && named(n.t, n.t + Math.min(n.d, 1))) this.extra = high + 8 - this.over;
+    }
     const around = this.over + this.extra + UNDER;
     const close = gaps === 3 || this.extra ? 9 : 10; // the least there is between two strings
     const size = (rows) => Math.floor(Math.min(w / 120, h / (HEAD + FOOT + rows * (around + gaps * close))) * dpr);
@@ -39,10 +48,10 @@ export class Screen extends Dots {
     this.fit(w, h, dpr, Math.max(1, size(rows)));
     const high = Math.floor((this.H - HEAD - FOOT) / rows);
     const space = high - around;
-    this.sp = clamp(Math.floor(space / gaps), 6, gaps === 3 ? 18 : 15); // between two strings
+    this.sp = clamp(Math.floor(space / gaps), 6, most); // between two strings
     if (this.sp > 10 && space - this.sp * gaps < 3) this.sp--; // some air under the title
     const left = Math.max(0, space - this.sp * gaps);
-    const pad = Math.max(Math.min(3, left), Math.floor(left / 2));
+    const pad = left && Math.max(Math.min(3, left - 1), Math.floor(left / 2)); // over the first string; the rest goes below
     this.ry = Array.from({ length: rows }, (_, r) => HEAD + r * high + pad + this.extra + this.over); // the first string of each line
     this.x0 = score.names.some((name) => this.wide(name) > 5) ? 17 : 11;
     this.x1 = this.W - 3;
@@ -228,7 +237,7 @@ export class Screen extends Dots {
       for (const k of [-1, 1]) this.px(x + dots, y0 + deep / 2 + k * 4 - 1, 2, 2);
     }
 
-    this.letters = [];
+    this.above = []; // where H, P, P.M. and the sizes of bends are on this line
     for (let i = Math.max(0, lastAt(score.groups, u.t0 - EPS * 3)); i < score.groups.length && score.groups[i].t < u.t1 - EPS; i++) {
       for (const n of score.groups[i].notes) this._ring(u, n, y0 + n.s * sp, a, live, right, o);
     }
@@ -258,7 +267,6 @@ export class Screen extends Dots {
       this.text(l.text, x, y, a);
       names.push([x, x + w]);
     }
-    const mutes = [];
     for (const m of score.mutes) {
       const [from, to] = [Math.max(m.t, u.t0), Math.min(m.t + m.d, u.t1)];
       if (to - from < EPS) continue;
@@ -266,7 +274,7 @@ export class Screen extends Dots {
       const stop = Math.min(right, Math.round(this.at(u, to, true))) - 8; // before the next note
       const y = y0 - this.over;
       drawMuteWord(this, x, y, a);
-      mutes.push([x, Math.max(x + MUTE_WIDE, stop)]);
+      this.above.push({ x, w: Math.max(MUTE_WIDE, stop - x), y });
       if (stop < x + MUTE_WIDE + 4) continue; // over before the letters end
       for (let k = x + MUTE_WIDE + 2; k < stop; k += 5) this.px(k, y + 3, Math.min(3, stop - k), 1, a);
       if (m.t + m.d < u.t1 + EPS) this.px(stop, y + 1, 1, 5, a);
@@ -277,8 +285,8 @@ export class Screen extends Dots {
       const x = Math.round(this.at(u, mark.t)) - 3;
       const free = (list) => x + w < x1 && list.every(([p, q]) => x + w + 1 < p || x - 2 > q);
       const top = y0 - this.over - this.extra - 1;
-      const letters = this.letters.filter((l) => l.y < top + 9).map((l) => [l.x - 4, l.x + 4]); // H and P
-      const y = free([...names, ...letters, ...(this.extra ? [] : mutes)]) ? top : free(strums) ? y0 + deep + 5 : null;
+      const signs = this.above.filter((sign) => sign.y < top + 9).map((sign) => [sign.x, sign.x + sign.w]);
+      const y = free([...names, ...signs]) ? top : free(strums) ? y0 + deep + 5 : null;
       if (y === null) continue; // it is at the top of the screen when it plays
       this.off(x - 1, y, w + 2, 9);
       this.px(x, y, w, 9, a);
@@ -307,19 +315,20 @@ export class Screen extends Dots {
       if (moves || wave) this.off(x, y);
       this.px(x, y - (moves ? up(x) + 1 : 0) + wave, 1, moves ? 2 : 1, a);
     }
+    let after = -Infinity; // the end of the size of a bend
     if (n.bend) {
       for (let k = 0; k < 4; k++) this.px(stop + 1 - k, Math.round(y - up(stop)) - k - 1, 1, 2 * k + 2, a);
-      this._bend(u, n, y, a, sec);
+      after = this._bend(u, n, y, a, sec);
     }
     const next = Math.round(this.at(u, n.t + n.d)); // where the note it leads to is written
-    if (n.hammer) { // a bow to the note it leads to, with H or P on top
+    if (n.hammer) { // a bow to the note it leads to, with H or P on top unless the size of a bend is there
       const w = next - start;
       for (let i = 2; i < w - 1; i++) this.px(start + i, y - 6 - Math.round(Math.sin((Math.PI * (i - 1)) / (w - 2)) * 4), 1, 1, a);
       const cx = Math.round(start + w / 2);
-      if (cx < right) {
+      if (cx < right && cx - 5 > after) {
         this.off(cx - 4, y - 18, 9, 9);
         this.text(legatoLetter(n), cx - 2, y - 17, a);
-        this.letters.push({ x: cx, y: y - 18 });
+        this.above.push({ x: cx - 4, w: 8, y: y - 18 });
       }
     }
     if (n.to) { // a slash across the string, rising for a slide up, falling for a slide down
@@ -332,17 +341,19 @@ export class Screen extends Dots {
     }
   }
 
-  /** How far a bend goes, as tab writes it (full, 1/2), over its path where the string gets there. */
+  /** How far a bend goes, as tab writes it (full, 1/2), over its path where the string gets there. Returns where it ends. */
   _bend(u, n, y, a, sec) {
     const top = n.t + bendTop(n, sec) * n.d;
-    if (top < u.t0 - EPS || top > u.t1) return;
+    if (top < u.t0 - EPS || top > u.t1) return -Infinity;
     const text = bendLabel(n.bend);
     const w = this.wide(text);
     const x = clamp(this.at(u, top) - w / 2, this.x0, this.x1 - w);
     const line = this.ry.findLast((y0) => y0 <= y);
-    const over = Math.max(line - this.over - 4, y - Math.round(bendHeight(n) * this.sp) - 10);
+    const over = Math.max(line - this.over - 4, y - reach(n, this.sp));
     this.off(x - 1, over, w + 2, 8);
     this.text(text, x, over, a);
+    this.above.push({ x, w, y: over });
+    return x + w;
   }
 
   /**

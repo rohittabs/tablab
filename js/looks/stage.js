@@ -21,7 +21,7 @@ export class Stage {
     this.app = app;
     this.root = root;
     root.setAttribute('aria-label', 'The stage. Space plays, the arrow keys move through the song. Run a finger across the strings to strum them.');
-    root.innerHTML = '<canvas class="haze"></canvas><canvas class="scene"></canvas><p class="gate tape" aria-hidden="true"></p>';
+    root.innerHTML = '<canvas class="haze"></canvas><canvas class="scene"></canvas><p class="gate tape" aria-hidden="true">Doors open</p>';
     const [haze, scene] = root.querySelectorAll('canvas');
     this.scene = scene;
     this.gate = root.querySelector('.gate');
