@@ -1,6 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clickTrack, openLibrary, setup, song } from './helpers.mjs';
+import { clickTrack, drawn, openLibrary, setup, song } from './helpers.mjs';
 import { everyFile, loadAlphaTab, newFile } from '../guitarpro-files.mjs';
 
 const alphaTab = loadAlphaTab();
@@ -21,7 +21,12 @@ describe('Guitar Pro files', () => {
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-open-file')]);
       await chooser.setFiles(file(name, bytes));
       await page.waitForFunction(() => window.tablab.editor.song.title === 'Four Notes');
-      assert.deepEqual((await song(page)).measures[0].beats.map((b) => b.notes[0].bend || 0), [0.5, 2, 0, 0], name);
+      const notes = (await song(page)).measures[0].beats.map((b) => b.notes[0]);
+      assert.deepEqual(notes.map((n) => n.bend || 0), [0.5, 2, 0, 0], name);
+      await drawn(page);
+      const dots = name.endsWith('.gp3') ? 0 : 1; // Guitar Pro 3 has no staccato
+      assert.equal(notes.filter((n) => n.staccato).length, dots, name);
+      assert.equal(await page.locator('#systems .tl-staccato').count(), dots, name);
     }
     assert.deepEqual(page.errors, []);
     await page.context().close();

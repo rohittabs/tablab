@@ -265,6 +265,7 @@ for (const look of ['stage', 'retro']) {
 }
 
 describe('the signs of the tab', () => {
+  const STACCATO = [[0, 2], [0.5, 2], [1, 0], [1.5, 0], [2, 5], [3, 0]]; // bar 13: the beat and the string of every dot
   /** Go to a bar, where `wanted` has to be drawn. Returns every text that is. */
   const texts = async (page, bar, ...wanted) => {
     await page.evaluate((m) => {
@@ -281,10 +282,15 @@ describe('the signs of the tab', () => {
     const page = await openIn('stage');
     await page.evaluate(() => {
       window.__texts = new Set();
-      const { fillText } = CanvasRenderingContext2D.prototype;
+      window.__discs = [];
+      const { arc, fillText } = CanvasRenderingContext2D.prototype;
       CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
         if (this.globalAlpha > 0.05) window.__texts.add(String(text));
         return fillText.call(this, text, ...rest);
+      };
+      CanvasRenderingContext2D.prototype.arc = function (x, y, r, ...rest) {
+        if (this.globalAlpha > 0.05) window.__discs.push([x, y, r]);
+        return arc.call(this, x, y, r, ...rest);
       };
     });
     await page.evaluate((s) => window.tablab.openSong(s), symbols());
@@ -296,6 +302,18 @@ describe('the signs of the tab', () => {
     await texts(page, 8, '3/4', 'Em', 'Cmaj7', 'P.M.', '9');
     await texts(page, 9, '6/8', '12/8');
     assert.ok(!(await texts(page, 12, '12')).includes('P.M.'), 'no palm mute where nothing is muted');
+    await texts(page, 13, 'Short');
+    const dotted = await page.evaluate(async () => {
+      window.__discs = [];
+      window.tablab.looks.show.songChanged();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const { score, strings } = window.tablab.looks.show;
+      const bar = score.bars[12];
+      const has = (n) => window.__discs.some(([x, y, r]) => r > 1 && Math.abs(x - strings.along(n.t)) < 1 && y < strings.y(n.s) - strings.r && y > strings.y(n.s) - strings.r * 2);
+      const notes = score.groups.filter((q) => q.t >= bar.t && q.t < bar.t + bar.d).flatMap((q) => q.notes);
+      return notes.filter(has).map((n) => [n.t - bar.t, n.s]);
+    });
+    assert.deepEqual(dotted, STACCATO, 'the staccato dots');
     assert.deepEqual(page.errors, []);
   });
 
@@ -346,6 +364,25 @@ describe('the signs of the tab', () => {
     await texts(page, 11);
     for (const rest of [{ duration: 2 }, { duration: 32 }, { duration: 16 }]) assert.ok(await shows('drawRest', [rest]), `the rest 1/${rest.duration}`);
     assert.ok(!(await shows('drawMuteWord', [])), 'no P.M. where nothing is muted');
+    await texts(page, 13);
+    const dotted = await page.evaluate(() => {
+      const { score, screen } = window.tablab.looks.show;
+      const bar = score.bars[12];
+      const row = screen.rows.findIndex((i) => screen.lines[i] && bar.t >= screen.lines[i].t0 && bar.t < screen.lines[i].t1);
+      const line = screen.lines[screen.rows[row]];
+      const { width, height } = screen.x.canvas;
+      const { data } = screen.x.getImageData(0, 0, width, height);
+      /** Going up from the number: nothing, then a dot, then nothing again. */
+      const has = (n) => {
+        const x = Math.round(screen.at(line, n.t));
+        const y = screen.ry[row] + n.s * screen.sp;
+        const column = [6, 7, 8, 9, 10, 11, 12].map((up) => (data[((y - up) * width + x) * 4 + 3] > 60 ? '#' : ' ')).join('');
+        return /^ +##+ /.test(column);
+      };
+      const notes = score.groups.filter((q) => q.t >= line.t0 && q.t < Math.min(line.t1, bar.t + bar.d)).flatMap((q) => q.notes);
+      return { until: line.t1 - bar.t, dots: notes.filter((n) => n.t >= bar.t && has(n)).map((n) => [n.t - bar.t, n.s]) };
+    });
+    assert.deepEqual(dotted.dots, STACCATO.filter(([t]) => t < dotted.until), 'the staccato dots');
     assert.deepEqual(page.errors, []);
   });
 });

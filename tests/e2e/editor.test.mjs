@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOK, cursor, newSong, openLibrary, setup, song } from './helpers.mjs';
+import { LOOK, cursor, drawn, newSong, openLibrary, setup, song } from './helpers.mjs';
 
 let env;
 before(async () => {
@@ -148,6 +148,56 @@ describe('keyboard entry', () => {
     await page.context().close();
   });
 
+  it('cuts notes short with a button, Shift+S and !, and shows a dot over them', async () => {
+    const page = await env.open();
+    await newSong(page);
+    const button = page.locator('.tool[data-cmd="staccato"]');
+    /** For every beat its notes, with a dot for the short ones, and whether the button is on. */
+    const now = async () => {
+      const text = (await song(page)).measures[0].beats.map((b) => b.notes.map((n) => n.fret + (n.staccato ? '.' : '')).join('+')).join(' ');
+      return `${text}, ${(await button.getAttribute('class')).includes('active') ? 'on' : 'off'}`;
+    };
+    /** Where the dots are: how far over the middle of which number. */
+    const dots = async () => {
+      await drawn(page);
+      return page.evaluate(() => {
+        const middle = (el) => [el.getBoundingClientRect()].map((r) => [r.left + r.width / 2, r.top + r.height / 2])[0];
+        const numbers = [...document.querySelectorAll('#systems .tl-fret')].map((el) => [el.textContent, ...middle(el)]);
+        return [...document.querySelectorAll('#systems .tl-staccato')].map((dot) => {
+          const [x, y] = middle(dot);
+          const under = numbers.filter(([, nx, ny]) => Math.abs(nx - x) < 1 && ny > y && ny - y < 13);
+          return under.map(([text]) => text).join('+');
+        });
+      });
+    };
+    await page.keyboard.press('Shift+S');
+    assert.match(await page.textContent('#toast'), /Type a fret number first/);
+    await page.keyboard.press('5');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('7');
+    await page.keyboard.press('Shift+S');
+    assert.equal(await now(), '5.+7., on');
+    assert.deepEqual(await dots(), ['5'], 'one dot for the chord, over its highest number');
+    await page.keyboard.press('!'); // the key of Guitar Pro
+    assert.equal(await now(), '5+7, off');
+    assert.deepEqual(await dots(), []);
+    await button.click();
+    assert.equal(await now(), '5.+7., on');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('3');
+    assert.equal(await now(), '5.+7. 3, off');
+    await page.keyboard.press('!');
+    assert.deepEqual(await dots(), ['5', '3']);
+    await page.keyboard.press('Control+z');
+    assert.equal(await now(), '5.+7. 3, off');
+    // The slide keeps its own key, and a slide can be staccato as well.
+    await page.keyboard.press('s');
+    await page.keyboard.press('Shift+S');
+    assert.deepEqual((await song(page)).measures[0].beats[1].notes[0], { string: 1, fret: 3, slide: true, staccato: true });
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+
   it('undoes and redoes with the keyboard and the toolbar', async () => {
     const page = await env.open();
     await newSong(page);
@@ -260,7 +310,7 @@ describe('help, files and the library', () => {
     await page.keyboard.press('?');
     await page.waitForSelector('#dlg-help[open]');
     const text = await page.textContent('#help-body');
-    for (const word of ['Hammer-on', 'Count-in', 'Practice speed', 'Undo', 'Triplet']) assert.match(text, new RegExp(word));
+    for (const word of ['Hammer-on', 'Staccato', 'Count-in', 'Practice speed', 'Undo', 'Triplet']) assert.match(text, new RegExp(word));
     await page.keyboard.press('Escape');
     await page.waitForSelector('#dlg-help', { state: 'hidden' });
     await page.context().close();

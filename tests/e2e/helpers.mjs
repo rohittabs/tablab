@@ -183,6 +183,9 @@ export async function heardTrack(page) {
  */
 export async function listenIn(page) {
   await page.evaluate(async () => {
+    const again = !!window.__tape;
+    window.__tape = [];
+    if (again) return; // the tape is still running
     const e = window.tablab.engine;
     const ctx = e.ensureContext();
     const code = `registerProcessor('tape', class extends AudioWorkletProcessor {
@@ -201,7 +204,6 @@ export async function listenIn(page) {
     e.trackBus.connect(tape, 0, 1);
     tape.connect(mute);
     mute.connect(ctx.destination);
-    window.__tape = [];
     tape.port.onmessage = (m) => window.__tape.push(m.data);
   });
   return async () => {

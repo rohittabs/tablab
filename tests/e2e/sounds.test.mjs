@@ -1,5 +1,5 @@
-// Browser tests for what the strings sound like: the recordings are loaded, in tune and on time, a sound can be
-// chosen for a song, and there is still music when a recording cannot be had.
+// Browser tests for what the strings sound like: the recordings are loaded, in tune and on time, staccato is short,
+// a sound can be chosen for a song, and there is still music when a recording cannot be had.
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,6 +105,42 @@ describe('the sounds', () => {
       await page.context().close();
     });
   }
+
+  it('a staccato note is over half way, on every sound and without the recordings too', async () => {
+    /** Play a long note and a short one, on two strings, and check how much softer each is late in its beat. */
+    const check = async (page, sound, recorded) => {
+      const notes = [{ string: 1, fret: 3 }, { string: 1, fret: 3, staccato: true }, { string: 2, fret: 2 }, { string: 2, fret: 2, staccato: true }];
+      await page.evaluate((s) => {
+        window.tablab.openSong(s);
+        window.tablab.prefs.countIn = 0;
+        Object.assign(window.tablab.engine.debug, { keep: true, scheduled: [] });
+      }, { ...tune(sound, []), timeSignature: [4, 4], measures: [{ beats: notes.map((n) => ({ duration: 4, notes: [n] })) }, { beats: [] }] });
+      assert.equal(await page.evaluate(() => window.tablab.engine.getSound()), recorded, sound);
+      const stop = await listenIn(page);
+      await page.evaluate(() => window.tablab.startPlayback(0));
+      await page.waitForFunction(() => {
+        const { ctx, debug } = window.tablab.engine;
+        return debug.scheduled.length >= 4 && ctx.currentTime > debug.scheduled[3].when + 0.7;
+      });
+      const { tab, rate, start } = await stop();
+      await page.evaluate(() => window.tablab.stopPlayback());
+      const drops = (await scheduled(page)).slice(0, 4).map(({ when }) => {
+        const loud = (from, to) => rms(tab.subarray(Math.round((when - start + from) * rate), Math.round((when - start + to) * rate)));
+        return 20 * Math.log10(loud(0.4, 0.55) / loud(0.03, 0.25)); // the beat takes 0.6 s
+      });
+      const text = `${sound}: ${drops.map((v) => v.toFixed(0)).join(' ')} dB`;
+      assert.ok(drops[0] > -14 && drops[2] > -14, `a long note goes on, ${text}`);
+      assert.ok(drops[1] < -26 && drops[3] < -26, `a staccato note is over, ${text}`);
+    };
+    const page = await env.open();
+    for (const sound of ['acoustic', 'classical', 'electric', 'distortion', 'ukulele']) await check(page, sound, true);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+    const without = await env.open();
+    await without.route('**/assets/sounds/*.mp3', (route) => route.abort());
+    await check(without, 'electric', false);
+    await without.context().close();
+  });
 
   it('a new song asks for its sound, and a ukulele has its own', async () => {
     const page = await env.open();
