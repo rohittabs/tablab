@@ -36,7 +36,7 @@ const TECHNIQUES_1 = {
     beat(8, [note(2, 5, { hammer: true })]),
     beat(8, [note(2, 7)]),
     beat(8, [note(2, 7, { slide: true })]),
-    beat(8, [note(2, 9)]),
+    beat(8, [note(2, 9, { staccato: true })]),
     beat(4, [note(0, 7, { vibrato: true })]),
     beat(4, [note(1, 8, { bend: 2 })]),
   ],

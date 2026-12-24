@@ -88,7 +88,7 @@ html[data-look="retro"] { background: var(--floor); }
 
 [data-look="retro"] .toolbar { grid-area: tools; z-index: 3; gap: 8px 12px; padding: 0 28px 12px; background: none; border: 0; }
 [data-look="retro"] .group { gap: 5px; padding: 5px; border-radius: 13px; background: rgb(60 50 40 / 13%); }
-[data-look="retro"] .tool { --key: #f6f2e8; min-width: 36px; height: 34px; border-radius: 9px; background: var(--sheen), var(--key); box-shadow: var(--up); }
+[data-look="retro"] .tool { --key: #f6f2e8; min-width: 35px; height: 34px; border-radius: 9px; background: var(--sheen), var(--key); box-shadow: var(--up); }
 [data-look="retro"] .tool.txt { font-size: 17px; }
 [data-look="retro"] .tool:hover { background: var(--sheen), var(--key); }
 [data-look="retro"] .tool:is(.active, [aria-pressed="true"]) { --key: #14706f; --sheen: linear-gradient(transparent, transparent); color: #fff; box-shadow: var(--down); }

@@ -1,5 +1,5 @@
 // On Stage: the signs around the notes, as written tab has them: bar numbers and time signatures, rests,
-// palm mutes, strum arrows, chord names and the names of the parts of the song. `at` is always the
+// palm mutes, staccato dots, strum arrows, chord names and the names of the parts of the song. `at` is always the
 // Strings (see stage-strings.js), which know where everything is, and `at.s` is what they draw right now.
 
 import { GLYPHS } from '../ui/glyphs.js';
@@ -136,6 +136,20 @@ export function drawMutes(g, at, to, strums) {
     g.setLineDash([]);
     g.fillRect(stop - g.lineWidth / 2, y - size * 0.3, g.lineWidth, size * 0.6);
   }
+}
+
+const DOT = 0.13; // half the size of a staccato dot, in string gaps
+
+/** How high a staccato dot reaches over the string of its note, in pixels. */
+export const staccatoReach = (at) => at.r * 1.18 + at.gap * 3 * DOT;
+
+/** The dot of a staccato note, over the note as in written music. The middle of the note is at x, y, and `r` is how far it reaches up. */
+export function drawStaccato(g, at, x, y, r, alpha) {
+  g.globalAlpha = alpha;
+  g.fillStyle = at.s.room.line;
+  g.beginPath();
+  g.arc(x, y - r - at.gap * 1.7 * DOT, at.gap * DOT, 0, Math.PI * 2);
+  g.fill();
 }
 
 /** Which way the hand strums. */

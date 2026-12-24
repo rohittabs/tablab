@@ -15,6 +15,7 @@ export const ICONS = {
   eighth: `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">${head(true)}${stem}${flag(3)}</svg>`,
   sixteenth: `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">${head(true)}${stem}${flag(3)}${flag(6.5)}</svg>`,
   thirtysecond: `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">${head(true)}${stem}${flag(2)}${flag(5)}${flag(8)}</svg>`,
+  staccato: `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="8" cy="11.4" rx="3.6" ry="2.6" transform="rotate(-20 8 11.4)" fill="currentColor"/><line x1="11.2" y1="10.4" x2="11.2" y2="1.4" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="17.4" r="1.7" fill="currentColor"/></svg>`,
   dot: S('<circle cx="10" cy="10" r="2.6"/>', { fill: true }),
   rest: S('<path d="M8 3.5l4 4.5-3.6 3.6 3.6 3.4c-2.6-1-4.6.8-2.4 3"/>'),
   play: S('<path d="M6.5 4.2v11.6a.8.8 0 0 0 1.2.7l9.2-5.8a.8.8 0 0 0 0-1.4L7.7 3.5a.8.8 0 0 0-1.2.7z"/>', { fill: true }),

@@ -29,6 +29,7 @@ const PM = { palmMute: true };
 const E5 = '5:0 4:2 3:2';
 const EM = '0:0 1:0 2:0 3:2 4:2 5:0';
 const C = '0:0 1:1 2:0 3:2 4:3';
+const STAB = '0:3,staccato 1:3,staccato 2:4,staccato';
 
 export const symbols = () => ({
   format: 'tablab',
@@ -59,6 +60,7 @@ export const symbols = () => ({
     { timeSignature: [12, 8], beats: [beat('h. 5:0 4:2 3:2'), beat('h.')] },
     { timeSignature: [4, 4], beats: [beat('h'), beat('q. 1:3'), beat('t 1:3'), beat('t'), beat('s')] },
     { beats: [beat('w')] },
+    { section: 'Short', beats: [beat('e 2:5,staccato'), beat('e 2:7,staccato'), beat(`e ${STAB}`, { strum: 'down' }), beat(`e ${STAB}`, { strum: 'up' }), beat('q 0:5 5:5,staccato'), beat('q 1:5 0:12,harmonic,staccato')] },
     { beats: [beat('w 5:0 4:2 3:2')] },
     { beats: [beat('w 5:0,tie 4:2,tie 3:2,tie')] },
   ],

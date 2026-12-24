@@ -1,6 +1,7 @@
 // Small Guitar Pro files of every kind for the tests, written from scratch so that no one else's song is
 // in this repository. Each has the same four notes on a guitar: a quarter bend, a full bend with its
-// release, a hammer-on and the note it leads to, in 4/4 at 90 BPM.
+// release, a hammer-on and the note it leads to, which is staccato (Guitar Pro 3 has no sign for that), in
+// 4/4 at 90 BPM.
 
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
@@ -17,7 +18,7 @@ const NOTES = [
   { fret: 7, bend: [0, 25] },
   { fret: 7, bend: [0, 100, 100, 0] },
   { fret: 5, hammer: true },
-  { fret: 7 },
+  { fret: 7, staccato: true },
 ];
 
 /** A Guitar Pro 3, 4 or 5 file. They are one format that grew. */
@@ -59,12 +60,13 @@ export function oldFile(version) {
   int(NOTES.length);
   for (const n of NOTES) {
     byte(0, 0, 1 << 5); // a quarter note with one note, on string 2
-    const effects = n.bend || n.hammer;
+    const short = n.staccato && version >= 4;
+    const effects = n.bend || n.hammer || short;
     byte(0x20 | (effects ? 8 : 0), 1, n.fret);
     if (five) byte(0);
     if (effects) {
       byte((n.bend ? 1 : 0) | (n.hammer ? 2 : 0));
-      if (version >= 4) byte(0);
+      if (version >= 4) byte(short ? 1 : 0);
     }
     if (n.bend) {
       byte(1);
@@ -78,7 +80,7 @@ export function oldFile(version) {
 }
 
 /** A Guitar Pro 7 or 8 file, written by the library from its own text format. */
-export function newFile(alphaTab, tex = '\\title "Four Notes" \\artist "TabLab" \\tempo 90 . 7.2{b (0 1)}.4 7.2{b (0 4 4 0)}.4 5.2{h}.4 7.2.4') {
+export function newFile(alphaTab, tex = '\\title "Four Notes" \\artist "TabLab" \\tempo 90 . 7.2{b (0 1)}.4 7.2{b (0 4 4 0)}.4 5.2{h}.4 7.2{st}.4') {
   const settings = new alphaTab.Settings();
   const importer = new alphaTab.importer.AlphaTexImporter();
   importer.initFromString(tex, settings);

@@ -4,6 +4,7 @@
 import { WHOLE } from '../core/constants.js';
 import { stringLabels } from '../core/constants.js';
 import { bendLabel } from '../core/bends.js';
+import { staccatoString } from '../core/model.js';
 import { connectedNote, isHeld, prevBeatPos } from '../core/timing.js';
 import { NS, analyzeMeasure, drawNotation, headerWidth } from './notation.js';
 
@@ -18,6 +19,7 @@ const NOTE_OFFSET = 10; // fret number centre, from the start of the beat's spac
 const ROW_TOP = 17;
 const ROW_TEXT = 15;
 const ROW_FX = 17;
+const ROW_DOT = 9; // staccato dots over the highest string
 const BELOW = 34;
 const SYSTEM_GAP = 14;
 
@@ -127,13 +129,15 @@ export function layoutScore(song, timeline, width, { compact = false, justify = 
     // Which optional rows does this system need?
     let hasText = false;
     let hasFx = false;
+    let hasDot = false;
     for (const m of measures) {
       for (const b of song.measures[m.mi].beats) {
         if (b.text) hasText = true;
+        if (staccatoString(b) === 0) hasDot = true;
         if (b.strum || b.palmMute || b.notes.some((n) => n.bend || n.vibrato)) hasFx = true;
       }
     }
-    const rows = { top: ROW_TOP, text: hasText ? ROW_TEXT : 0, nota: 0, fx: hasFx ? ROW_FX : 0 };
+    const rows = { top: ROW_TOP, text: hasText ? ROW_TEXT : 0, nota: 0, fx: hasFx ? ROW_FX : 0, dot: hasDot ? ROW_DOT : 0 };
     let notaTop = null;
     if (nota) {
       // Room above and below the notation staff for this line's highest and lowest notes and stems.
@@ -146,7 +150,7 @@ export function layoutScore(song, timeline, width, { compact = false, justify = 
       rows.nota = lo - hi + 6;
       notaTop = rows.top + rows.text + 2 + (-4 * NS - hi);
     }
-    const staffTop = rows.top + rows.text + rows.nota + rows.fx + 4;
+    const staffTop = rows.top + rows.text + rows.nota + rows.fx + rows.dot + 4;
     const staffH = (strings - 1) * LS;
     // The notation shows the rhythm, so the tab needs no stems below it.
     const height = staffTop + staffH + (compact || nota ? 14 : BELOW);
@@ -368,6 +372,7 @@ export function renderSystem(song, timeline, layout, sys, { warnings = true } = 
     });
   }
 
+  let bent = -Infinity; // where the size of the last bend ends
   let pmRun = null; // { x0, x1 }
   const flushPm = () => {
     if (!pmRun) return;
@@ -430,6 +435,9 @@ export function renderSystem(song, timeline, layout, sys, { warnings = true } = 
         if (beat.dotted) marks += `<circle class="tl-ink" cx="${x + 7}" cy="${(st + sb) / 2 - 3}" r="1.5"/>`;
         return;
       }
+      const dot = staccatoString(beat);
+      if (dot >= 0) notes += `<circle class="tl-ink tl-staccato" cx="${x.toFixed(1)}" cy="${(yOf(dot) - 9.4).toFixed(1)}" r="2"/>`;
+      for (const note of beat.notes) if (note.bend) bent = x + fretLabel(note).length * 3.5 + 33.5;
       for (const note of beat.notes) {
         const y = yOf(note.string);
         const label = fretLabel(note);
@@ -439,13 +447,13 @@ export function renderSystem(song, timeline, layout, sys, { warnings = true } = 
         const cls = note.ghost || held ? 'tl-fret tl-ghost' : 'tl-fret';
         notes += `<text class="${cls}" x="${x.toFixed(1)}" y="${y + 4.3}">${escapeXml(label)}</text>`;
         if (note.vibrato) {
-          const from = note.bend ? x + w / 2 + 32 : x - 5; // after the size of the bend
+          const from = Math.max(x - 5, bent);
           let d = `M${from.toFixed(1)} ${rowFxY}`;
           const len = Math.max(14, pos.right - pos.left - 4 - (from - x + 5));
           for (let k = 0; k < len / 6; k++) d += ' q1.5 -3 3 0 t3 0';
           deco += `<path class="tl-vib" d="${d}"/>`;
         }
-        if (note.bend) deco += drawBend(note, x + w / 2 + 1, y, st - 8);
+        if (note.bend) deco += drawBend(note, x + w / 2 + 1, y, st - 8 - sys.rows.dot);
         if (held) {
           // A bow from the beat that started it, or from the edge of the line.
           const prev = prevBeatPos(song, mi, bi);

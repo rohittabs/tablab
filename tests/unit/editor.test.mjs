@@ -145,6 +145,32 @@ test('techniques need a note and respect exclusivity', () => {
   assert.equal(e.beat().text, undefined);
 });
 
+test('staccato is for a whole beat, or for every beat of a selection', () => {
+  const e = ed();
+  const dots = () => e.song.measures[0].beats.map((b) => b.notes.map((n) => (n.staccato ? '.' : '-')).join(''));
+  assert.match(e.toggleStaccato(), /fret number first/);
+  e.typeDigit(5, 0);
+  e.down();
+  e.typeDigit(3, 5000);
+  assert.equal(e.toggleStaccato(), null);
+  assert.deepEqual(e.beat().notes, [{ string: 0, fret: 5, staccato: true }, { string: 1, fret: 3, staccato: true }]);
+  e.typeDigit(6, 10000);
+  assert.deepEqual(e.beat().notes[1], { string: 1, fret: 6, staccato: true }, 'another fret keeps it');
+  e.down();
+  e.typeDigit(4, 15000);
+  assert.deepEqual(dots(), ['...'], 'a note that joins a staccato chord is short too');
+  e.right();
+  e.typeDigit(7, 20000);
+  assert.deepEqual(dots(), ['...', '-'], 'the next beat is not');
+  e.left({ extend: true });
+  e.toggleStaccato();
+  assert.deepEqual(dots(), ['---', '-'], 'the beat with the cursor says whether it goes on or off');
+  e.toggleStaccato();
+  assert.deepEqual(dots(), ['...', '.']);
+  e.undo();
+  assert.deepEqual(dots(), ['---', '-'], 'one step to undo');
+});
+
 test('selection, copy and paste bars', () => {
   const e = ed();
   e.typeDigit(1, 0);
@@ -304,6 +330,45 @@ test('renderer: layout, hit testing and SVG output', () => {
   // narrow screens still lay out
   const narrow = layoutScore(e.song, tl, 320);
   assert.ok(narrow.systems.length >= 6);
+});
+
+test('renderer: a staccato dot sits over its number, and gets room over the highest string', () => {
+  const draw = (...beats) => {
+    const e = ed({ measures: 1 });
+    e.song.measures[0].beats = beats.map((notes) => ({ duration: 4, dotted: false, triplet: false, notes }));
+    const tl = buildTimeline(e.song);
+    const layout = layoutScore(e.song, tl, 900);
+    const [sys] = layout.systems;
+    const dots = [...renderSystem(e.song, tl, layout, sys).matchAll(/tl-staccato" cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    return { layout, sys, dots, x: (b) => findBeat(layout, 0, b).pos.x };
+  };
+  const S = { staccato: true };
+  const plain = draw([{ string: 0, fret: 5 }], [{ string: 3, fret: 5, ...S }], []);
+  const high = draw([{ string: 0, fret: 5, ...S }, { string: 1, fret: 5, ...S }], [{ string: 1, fret: 5 }, { string: 2, fret: 5, ...S }], [{ string: 0, fret: 3 }, { string: 5, fret: 3, ...S }]);
+  assert.equal(high.sys.staffTop, plain.sys.staffTop + 9, 'a row for the dots over the highest string');
+  const over = ({ sys, dots, x }, list) => {
+    assert.equal(dots.length, list.length);
+    list.forEach(([beat, string], i) => {
+      const [cx, cy] = dots[i];
+      const up = sys.staffTop + string * 13 - cy;
+      assert.ok(Math.abs(cx - x(beat)) < 0.1 && up > 8 && up < 11, `the dot of beat ${beat + 1} is ${up.toFixed(1)} over string ${string + 1}`);
+    });
+  };
+  over(plain, [[1, 3]]);
+  over(high, [[0, 0], [1, 1], [2, 5]]);
+  // The strings are still where a click finds them.
+  assert.deepEqual(hitTest(high.layout, 0, high.x(1), high.sys.staffTop + 13), { m: 0, b: 1, s: 1 });
+});
+
+test('renderer: the size of a bend stays clear of the vibrato on the next note', () => {
+  const e = ed({ measures: 1 });
+  e.song.measures[0].beats = [{ string: 1, fret: 8, bend: 2 }, { string: 0, fret: 8, vibrato: true }].map((n) => ({ duration: 4, dotted: false, triplet: false, notes: [n] }));
+  const tl = buildTimeline(e.song);
+  const layout = layoutScore(e.song, tl, 900);
+  const svg = renderSystem(e.song, tl, layout, layout.systems[0]);
+  const size = Number(svg.match(/x="([\d.]+)" y="[\d.]+">full</)[1]);
+  const wave = Number(svg.match(/class="tl-vib" d="M([\d.]+)/)[1]);
+  assert.ok(wave > size + 17, `${size} and ${wave}`);
 });
 
 test('renderer: the last line keeps its natural width unless asked to fill the line', () => {

@@ -133,6 +133,29 @@ test('two notes a step apart in a chord sit on both sides of the stem', () => {
   assert.equal(dx.filter((d) => d !== 0).length, 1);
 });
 
+test('staccato dots go on the side of the notehead, a space away and never on a line', () => {
+  // Every note from the lowest to the highest, alone and as part of a chord.
+  for (const more of [[], [[1, 5], [4, 5]]]) {
+    for (let string = 0; string < 6; string++) {
+      if (more.some(([s]) => s === string)) continue;
+      for (let fret = 0; fret <= 20; fret++) {
+        const song = songWith([[4, [[string, fret], ...more].sort((a, b) => a[0] - b[0])], [4, []]]);
+        for (const n of song.measures[0].beats[0].notes) n.staccato = true;
+        const an = analyzeMeasure(song, buildTimeline(song), 0);
+        const [b, rest] = an.beats;
+        const what = `string ${string + 1}, fret ${fret}${more.length ? ' in a chord' : ''}`;
+        const head = b.up ? b.heads[0].y : b.heads.at(-1).y; // the last one before the dot
+        const away = (b.dot - head) * (b.up ? 1 : -1);
+        assert.ok(away >= NS && away <= NS * 1.5, `${what}: ${away}`);
+        const onLine = b.dot <= 0 && b.dot >= -4 * NS && Math.abs(b.dot % NS) < 0.01;
+        assert.ok(!onLine, `${what}: on a line`);
+        assert.ok(an.top < b.dot && an.bottom > b.dot, `${what}: there is room for it`);
+        assert.equal(rest.dot, undefined);
+      }
+    }
+  }
+});
+
 test('notation layout: a staff above the tab, and no rhythm stems under the tab', () => {
   const song = songWith([[8, [[0, 0]]], [8, [[0, 1]]], [4, [[1, 1]]], [2, [[5, 3]]]], { key: -2 });
   const tl = buildTimeline(song);

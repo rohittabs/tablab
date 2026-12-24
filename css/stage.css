@@ -93,7 +93,7 @@
 [data-look="stage"] .group { padding: 3px 8px; gap: 1px; }
 [data-look="stage"] .group:nth-child(odd) { transform: rotate(-.4deg); }
 [data-look="stage"] .group:nth-child(even) { transform: rotate(.3deg); }
-[data-look="stage"] .tool { min-width: 36px; height: 38px; color: var(--pen); }
+[data-look="stage"] .tool { min-width: 35px; height: 38px; color: var(--pen); }
 [data-look="stage"] .tool.txt { font-size: 18px; }
 [data-look="stage"] .tool:hover { background: rgb(0 0 0 / 10%); }
 [data-look="stage"] .tool:is(.active, [aria-pressed="true"]) { background: var(--pen); color: #fff; }

@@ -25,8 +25,8 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 - **Guitar and ukulele tabs.** Six string guitar (standard, drop D, open tunings and more) and four string ukulele (high G, low G, D tuning, baritone), or a custom tuning where you pick the note of each string. A capo on any fret up to 12, and a key signature.
 - **Standard notation.** Show the music as notes on a staff above the tab, or the tab alone. Sharps and flats follow the key signature.
 - **Fast keyboard entry.** Type fret numbers, move with the arrow keys, change note lengths with `-` and `=`. Every command has a shortcut (press `?` in the app to see them all).
-- **Techniques.** Hammer-ons and pull-offs, slides, bends (from a quarter to two steps, with release and pre-bend), vibrato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
-- **The sound of real strings.** TabLab plays your tab with recordings of real instruments: an **acoustic** guitar with steel strings, a **classical** guitar with nylon strings, an **electric** guitar through a clean amp or with **distortion**, and a tenor **ukulele**. Palm mutes, hammer-ons, slides, bends and dead notes sound the way they do on the instrument, and a picked chord rings on. Choose the sound next to the volumes in the player. It is saved with the song.
+- **Techniques.** Hammer-ons and pull-offs, slides, bends (from a quarter to two steps, with release and pre-bend), vibrato, staccato, dead notes, ghost notes, harmonics, palm muting, strum directions, chord names and section labels.
+- **The sound of real strings.** TabLab plays your tab with recordings of real instruments: an **acoustic** guitar with steel strings, a **classical** guitar with nylon strings, an **electric** guitar through a clean amp or with **distortion**, and a tenor **ukulele**. Palm mutes, staccato, hammer-ons, slides, bends and dead notes sound the way they do on the instrument, and a picked chord rings on. Choose the sound next to the volumes in the player. It is saved with the song.
 - **Playback.** A moving playhead follows the music, and you hear every note as you type it.
 - **Tempo, practice speed and metronome.** Set the song tempo, slow everything down (or speed it up) from 25% to 150% without changing the pitch, switch the metronome on, and use a count-in of one or two bars.
 - **Loops.** Press **Loop** (or `L`) and the Loop section opens above the player. Loop the bar you are on, from any bar to any other, a part of the song such as the chorus, the whole song, or just the beats you selected. It works the same in every theme, and the backing track loops along.
@@ -62,6 +62,7 @@ TabLab runs in the browser. There is nothing to install and no account to make. 
 | `H` `S` `B` `V` | Hammer-on or pull-off, slide, bend, vibrato |
 | `Shift` + `B` | Change the bend: release, pre-bend, pre-bend and release |
 | `X` `G` `N` `P` | Dead note, ghost note, harmonic, palm mute |
+| `Shift` + `S` or `!` | Staccato: a dot over the number, and the note is cut short |
 | `D` `U` | Down or up strum |
 | `Shift` + `T` | Chord name or text above the beat |
 | `Shift` + `M` | Section label (Verse, Chorus, ...) |

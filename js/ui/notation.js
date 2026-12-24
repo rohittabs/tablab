@@ -6,6 +6,7 @@
 // octave above how it sounds, as usual, with a small 8 under the clef.
 
 import { WHOLE } from '../core/constants.js';
+import { isStaccato } from '../core/model.js';
 import { isHeld, soundingPitch } from '../core/timing.js';
 import { GLYPHS } from './glyphs.js';
 
@@ -13,6 +14,7 @@ export const NS = 8; // staff space in pixels
 const S = NS / 250; // glyph units to pixels
 const BOTTOM_STEP = 30; // E4
 const MIDDLE_STEP = 34; // B4
+const TOP_STEP = 38; // F5
 const STEM = 3.5 * NS;
 const HEAD_W = (GLYPHS.headBlack.box[2] - GLYPHS.headBlack.box[0]) * S;
 const HEAD_MID_Y = 134; // the font draws noteheads and accidentals half a space above their origin
@@ -102,7 +104,7 @@ const yOf = (step) => -(step - BOTTOM_STEP) * (NS / 2); // relative to the botto
 /**
  * Work out how every beat of a bar is written: noteheads and their accidentals, the stem
  * direction and length, beams. Accidentals last until the end of the bar, as usual.
- * Returns { beats: [{ heads, up, stemEnd, accCols, offset, beamed }], groups, top, bottom },
+ * Returns { beats: [{ heads, up, stemEnd, dot (staccato), accCols, offset, beamed }], groups, top, bottom },
  * with y values relative to the bottom staff line (negative is higher).
  */
 export function analyzeMeasure(song, timeline, mi) {
@@ -158,7 +160,7 @@ export function analyzeMeasure(song, timeline, mi) {
       inGroup.set(bi, g);
     }
   }
-  let top = yOf(38) - 11; // the clef reaches above the staff
+  let top = yOf(TOP_STEP) - 11; // the clef reaches above the staff
   let bottom = shift ? 25 : 13; // room for the 8 under the clef
   beats.forEach((b, bi) => {
     if (b.rest) return;
@@ -192,6 +194,15 @@ export function analyzeMeasure(song, timeline, mi) {
     if (dur === 1) b.stemEnd = undefined;
     top = Math.min(top, hi - NS, b.stemEnd ?? Infinity);
     bottom = Math.max(bottom, lo + NS, b.stemEnd ?? -Infinity);
+    if (isStaccato(measure.beats[bi])) {
+      // The dot sits a space away from the head, on the side without the stem, and never on a line.
+      const away = b.up ? -1 : 1;
+      let step = (b.up ? b.heads[0] : b.heads[b.heads.length - 1]).step + 2 * away;
+      if (step % 2 === 0 && step >= BOTTOM_STEP && step <= TOP_STEP) step += away;
+      b.dot = yOf(step);
+      top = Math.min(top, b.dot - NS / 2);
+      bottom = Math.max(bottom, b.dot + NS / 2);
+    }
     if (measure.beats[bi].triplet) {
       if (b.up) top = Math.min(top, (b.stemEnd ?? hi) - 12);
       else bottom = Math.max(bottom, (b.stemEnd ?? lo) + 12);
@@ -308,6 +319,7 @@ export function drawNotation(song, timeline, layout, sys, { top, left, right }) 
           marks += `<circle class="tl-ink" cx="${f(x + HEAD_W / 2 + 4 + (b.extraRight || 0))}" cy="${f(hy - (onLine ? NS / 2 : 0))}" r="1.4"/>`;
         }
       }
+      if (b.dot !== undefined) marks += `<circle class="tl-ink" cx="${f(x)}" cy="${f(Y(b.dot))}" r="1.7"/>`;
       if (b.stemEnd !== undefined) {
         const from = b.up ? Y(b.heads[0].y) : Y(b.heads[b.heads.length - 1].y);
         marks += `<line class="tl-nstem" x1="${f(stemX)}" y1="${f(from)}" x2="${f(stemX)}" y2="${f(Y(b.stemEnd))}"/>`;

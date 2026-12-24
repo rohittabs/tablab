@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { TPQ, INSTRUMENTS, stringLabels, noteNameOctave } from '../../js/core/constants.js';
 import {
   beatTicks, createSong, createBeat, createMeasure, fitDuration, measureCapacity,
-  normalizeSong, pitchOf, effectiveTimeSignature, tsTicks,
+  normalizeSong, pitchOf, effectiveTimeSignature, staccatoString, tsTicks,
 } from '../../js/core/model.js';
 import { buildTimeline, buildEvents, SyncMap, locateTick, connectedNote, soundingPitch } from '../../js/core/timing.js';
 import { songToText } from '../../js/core/textTab.js';
@@ -148,6 +148,44 @@ test('events: clicks, notes, legato and slides', () => {
   assert.ok(part.every((e) => e.tick >= TPQ && e.tick < 2 * TPQ));
 });
 
+/** A bar of quarter notes, each beat a list of its notes. */
+function quarters(...beats) {
+  const s = createSong({ measures: 1 });
+  s.measures[0].beats = beats.map((notes) => ({ ...createBeat(4), notes }));
+  return s;
+}
+
+test('events: a staccato note is over after half of its length', () => {
+  /** For every beat what its strings do, in quarters: how long the tab says they sound, and how long they ring. */
+  const heard = (...beats) => {
+    const s = quarters(...beats);
+    const list = buildEvents(s, buildTimeline(s)).filter((e) => e.kind === 'beat');
+    return list.map((e) => e.notes.map((n) => `${n.ticks / TPQ} ${n.ring / TPQ}${n.short ? ' short' : ''}`).join(', '));
+  };
+  const on = (string, fret, more = {}) => ({ string, fret, ...more });
+  const S = { staccato: true };
+  assert.deepEqual(heard([on(2, 5, S)], [on(2, 5)], [on(0, 3, S), on(1, 3, S)], [on(5, 3, S), on(0, 3)]), ['0.5 0.5 short', '1 1', '0.5 0.5 short, 0.5 0.5 short', '0.5 0.5 short, 1 1']);
+  // A dot where the note is picked is for all of it. On a beat that only holds it, it lets go of the string there.
+  assert.deepEqual(heard([on(2, 5, S)], [on(2, 5, { tie: true })], [on(1, 5)], [on(1, 5, { tie: true, ...S })]), ['1 1 short', '', '1.5 1.5 short', '']);
+  // A string that a finger hammers or slides on sounds until then. After a slide out there is nothing to wait for.
+  assert.deepEqual(heard([on(2, 5, { hammer: true, ...S })], [on(2, 7, { slide: true, ...S })], [on(2, 9, S)], [on(1, 5, { slide: true, ...S })]), ['1 1', '1 1', '0.5 0.5 short', '0.5 0.5 short']);
+  // The strings of a picked chord ring on, until a staccato beat stops them.
+  const chord = (more) => [[on(4, 3)], [on(3, 2)], [on(2, 0, more)], [on(1, 1)]];
+  assert.deepEqual(heard(...chord({})), ['1 4', '1 3', '1 2', '1 1']);
+  assert.deepEqual(heard(...chord(S)), ['1 2', '1 1', '0.5 0.5 short', '1 1']);
+});
+
+test('a beat has one staccato dot: over its highest short note, or over the numbers right above that', () => {
+  const at = (...notes) => staccatoString({ notes: notes.map(([string, staccato]) => ({ string, fret: 3, ...(staccato ? { staccato } : {}) })) });
+  assert.equal(at(), -1);
+  assert.equal(at([1], [2]), -1);
+  assert.equal(at([2, true]), 2);
+  assert.equal(at([1, true], [2, true], [3, true]), 1);
+  assert.equal(at([0], [5, true]), 5, 'a short bass note under a long one');
+  assert.equal(at([1], [2], [3, true]), 1, 'numbers are in the way');
+  assert.equal(at([0], [2], [3, true]), 2);
+});
+
 test('connectedNote looks across bar lines', () => {
   const s = createSong({ measures: 2 });
   s.measures[0].beats[0].notes = [{ string: 1, fret: 3, hammer: true }];
@@ -196,7 +234,7 @@ test('normalizeSong repairs bad input and rejects foreign files', () => {
 
 test('normalizeSong round-trips a valid song unchanged', () => {
   const s = createSong({ instrument: 'ukulele', tuningId: 'low-g', measures: 2 });
-  s.measures[0].beats[0].notes = [{ string: 3, fret: 2, vibrato: true }];
+  s.measures[0].beats[0].notes = [{ string: 3, fret: 2, vibrato: true, staccato: true }];
   s.measures[0].beats[0].strum = 'up';
   s.measures[0].beats[0].text = 'C';
   s.measures[1].section = 'Chorus';
@@ -318,6 +356,16 @@ test('text tab export', () => {
   // Chord label sits above the first beat
   const amLine = lines.find((l) => l.includes('Am'));
   assert.equal(amLine.indexOf('Am'), e.indexOf('0'));
+});
+
+test('text tab has a dot over staccato notes', () => {
+  const s = quarters([{ string: 1, fret: 12, staccato: true }], [{ string: 1, fret: 5 }], [{ string: 5, fret: 3, staccato: true }]);
+  s.measures[0].beats[0].strum = 'down';
+  const lines = songToText(s, { header: false }).split('\n');
+  const above = lines[lines.findIndex((l) => l.startsWith('e|')) - 1];
+  const column = (string, fret) => lines.find((l) => l.startsWith(string)).indexOf(fret);
+  assert.deepEqual([...above].flatMap((c, i) => (c === ' ' ? [] : [[c, i]])), [['.', column('B|', '12')], ['.', column('E|', '3')]]);
+  assert.ok(!songToText(quarters([{ string: 1, fret: 5 }]), { header: false }).includes('.'));
 });
 
 test('text tab wraps long songs', () => {

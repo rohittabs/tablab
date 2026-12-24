@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TPQ } from '../../js/core/constants.js';
 import { describeLost, readGuitarPro, songFromTrack, tabTracks } from '../../js/core/guitarPro.js';
 import { buildEvents, buildTimeline } from '../../js/core/timing.js';
 import { everyFile, loadAlphaTab, newFile } from '../guitarpro-files.mjs';
@@ -21,7 +22,7 @@ function full(song) {
   buildTimeline(song).measures.forEach((m, i) => assert.equal(m.content, m.capacity, `bar ${i + 1}`));
 }
 
-test('every version from Guitar Pro 3 to 8 opens, with quarter bends and releases', () => {
+test('every version from Guitar Pro 3 to 8 opens, with quarter bends, releases and staccato', () => {
   for (const [name, bytes] of everyFile(alphaTab)) {
     const { song, lost } = open(bytes);
     assert.equal(song.title, 'Four Notes', name);
@@ -32,7 +33,7 @@ test('every version from Guitar Pro 3 to 8 opens, with quarter bends and release
       { string: 1, fret: 7, bend: 0.5 },
       { string: 1, fret: 7, bend: 2, release: true },
       { string: 1, fret: 5, hammer: true },
-      { string: 1, fret: 7 },
+      { string: 1, fret: 7, ...(name.endsWith('.gp3') ? {} : { staccato: true }) },
     ], name);
     assert.equal(describeLost(lost), '', name);
     full(song);
@@ -53,6 +54,17 @@ test('held notes ring on, also through beats that do not show them', () => {
   assert.deepEqual(frets(song), ['5', '-5', '0+-5']);
   const played = buildEvents(song, buildTimeline(song)).filter((e) => e.kind === 'beat').map((e) => e.notes.length);
   assert.deepEqual(played, [1, 0, 1]);
+});
+
+test('staccato comes along for each note, and a dot on a held note only lets go of it sooner', () => {
+  const short = (song) => beats(song).map((b) => b.notes.filter((n) => n.staccato).map((n) => n.string).join('+'));
+  const lasts = (song) => buildEvents(song, buildTimeline(song)).filter((e) => e.kind === 'beat').map((e) => e.notes.map((n) => n.ticks / TPQ).join('+'));
+  const { song } = tex('. (3.1{st} 5.2{st}).4 3.1{st}.4 5.3.4 -.3{st}.4');
+  assert.deepEqual(short(song), ['0+1', '0', '', '2']);
+  assert.deepEqual(lasts(song), ['0.5+0.5', '0.5', '1.5', '']);
+  const voices = tex('. \\voice 3.6{st}.2 r.2 \\voice 0.1.4 1.1.4 3.1.2').song;
+  assert.deepEqual(short(voices), ['5', '', '']);
+  assert.deepEqual(lasts(voices), ['1+1', '1', '2'], 'the bass is half as long as it was written, though the melody splits it');
 });
 
 test('lengths TabLab does not have are split or rounded, and every bar stays full', () => {

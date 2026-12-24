@@ -1,5 +1,5 @@
-// Retro: the signs around the notes, as written tab has them: rests, bar numbers, time signatures and
-// palm mutes. Every sign is made of dots, like the numbers in retro-dots.js.
+// Retro: the signs around the notes, as written tab has them: rests, bar numbers, time signatures,
+// staccato dots and palm mutes. Every sign is made of dots, like the numbers in retro-dots.js.
 
 import { numberWidth } from './retro-dots.js';
 
@@ -112,6 +112,13 @@ export function drawTime(screen, ts, x, y, a) {
   y = Math.round(y) - 10;
   screen.off(x + 1, y - 1, wide - 2, 22);
   ts.forEach((n, i) => screen.big(String(n), x + (wide - numberWidth(String(n))) / 2, y + i * 11, a));
+}
+
+/** The dot of a staccato note over its number: its middle at x, and the bottom of it at y. */
+export function drawStaccato(screen, x, y, a) {
+  x = Math.round(x);
+  screen.off(x - 2, y - 3, 5, 5);
+  screen.px(x - 1, y - 2, 3, 3, a);
 }
 
 export const MUTE_WIDE = 15;

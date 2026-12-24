@@ -2,7 +2,7 @@
 
 import { bendSteps } from './bends.js';
 import { DURATION_NAMES, INSTRUMENTS, keyName, matchTuning, stringLabels } from './constants.js';
-import { effectiveTimeSignature } from './model.js';
+import { effectiveTimeSignature, isStaccato } from './model.js';
 import { connectedNote, isHeld } from './timing.js';
 
 const PAD = { 1: 8, 2: 5, 4: 3, 8: 2, 16: 1, 32: 1, 64: 1 };
@@ -41,7 +41,7 @@ function measureSegment(song, mi) {
     const width = widest + (PAD[beat.duration] || 2) + (beat.dotted ? 1 : 0);
     for (let s = 0; s < strings; s++) lines[s] += texts[s].padEnd(width, '-');
     const prevPm = bi > 0 && measure.beats[bi - 1].palmMute;
-    marks.push({ pos, width, text: beat.text || '', pm: !!beat.palmMute, pmStart: !!beat.palmMute && !prevPm, strum: beat.strum || '' });
+    marks.push({ pos, width, text: beat.text || '', pm: !!beat.palmMute, pmStart: !!beat.palmMute && !prevPm, strum: beat.strum || '', staccato: isStaccato(beat) });
     pos += width;
   });
   return { width: pos + 1, lines: lines.map((l) => l + '|'), marks, section: measure.section || '' };
@@ -104,6 +104,7 @@ export function songToText(song, { from = 0, to = song.measures.length - 1, line
       overlayLine(block, lead, (mk) => mk.text),
       overlayLine(block, lead, (mk) => (mk.pm ? (mk.pmStart ? 'PM' : '-').padEnd(mk.width, '-') : '')),
       overlayLine(block, lead, (mk) => (mk.strum === 'down' ? 'D' : mk.strum === 'up' ? 'U' : '')),
+      overlayLine(block, lead, (mk) => (mk.staccato ? '.' : '')),
     ];
     for (const r of rows) if (r) out.push(r);
     for (let s = 0; s < song.tuning.length; s++) {

@@ -10,12 +10,13 @@ const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioC
 const OPEN = [64, 59, 55, 50, 45, 40]; // the strings of the recorded guitars, as SOUNDMAP counts them
 const STEP = 0.05; // seconds between two points of a note's level curve
 const RETRY = 0.3; // seconds before a download that failed is tried once more
+const STOP = 0.015; // how fast a string is damped at the end of a staccato note, in seconds to a third
 
 /**
  * What the sounds are made of.
  * file: the recordings. rig: what they are heard through (below), which returns how long that takes, in seconds.
  * level: to be as loud as the others. room: how much of the room is heard. width: how far the strings are apart.
- * rings: whether strings ring on in a picked chord. release: how fast a string is damped, in seconds to a third.
+ * rings: whether strings ring on in a picked chord. release: how fast a string is damped, like STOP.
  * mute: how fast a palm muted string dies, and the frequency its treble falls to.
  */
 const KINDS = {
@@ -364,10 +365,11 @@ export class Strings {
     g.connect(this.places[string]);
 
     const end = when + dur;
-    if (!ev.dead) loud.setTargetAtTime(0, Math.max(when + 0.01, end), kind.release);
+    const release = ev.short ? Math.min(STOP, kind.release) : kind.release;
+    if (!ev.dead) loud.setTargetAtTime(0, Math.max(when + 0.01, end), release);
     const at = when - (skip ? 0.004 : LEAD / base);
     src.start(Math.max(0, at), skip);
-    src.stop(end + kind.release * 7);
+    src.stop(end + release * 7);
     return { src, extra: lfo, gain: g, note, level, at, skip, end: end + this.delay };
   }
 

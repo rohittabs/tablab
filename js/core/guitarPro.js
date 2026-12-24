@@ -169,6 +169,7 @@ function readNote(n, strings, heads, lost) {
   if (n.vibrato || n.beat.vibrato) note.vibrato = true;
   if (n.isDead) note.dead = true;
   if (n.isGhost) note.ghost = true;
+  if (n.isStaccato) note.staccato = true;
   if (n.harmonicType === NATURAL) note.harmonic = true;
   else if (n.harmonicType) lost.harmonics = true;
   return note;

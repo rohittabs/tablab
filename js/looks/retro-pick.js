@@ -21,10 +21,13 @@ function spot(screen, q, round) {
   const strings = q.notes.map((n) => n.s);
   const lo = Math.min(...strings);
   const hi = Math.max(...strings);
+  const { dots } = screen.score;
+  const dot = dots[lastAt(dots, q.t)];
+  const over = dot && dot.t > q.t - EPS && dot.s === lo ? 5 : 0; // a staccato dot stays in view
   return {
     r,
     x: screen.at(screen.lines[screen.rows[r]], q.t),
-    top: screen.ry[r] + lo * screen.sp - 6,
+    top: screen.ry[r] + lo * screen.sp - 6 - over,
     bottom: screen.ry[r] + hi * screen.sp + 6,
     chord: hi > lo,
     up: q.strum === 'up',

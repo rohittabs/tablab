@@ -2,7 +2,7 @@
 
 import { BEND_SHAPES, BEND_SIZES, bendShape, bendSteps } from './core/bends.js';
 import { INSTRUMENTS, KEYS, MAX_SPEED, MAX_TEMPO, MIN_SPEED, MIN_TEMPO, SOUNDS, TS_DENOMINATORS, TS_NUMERATORS, TUNING_RANGE, keyName, matchTuning, noteName, noteNameOctave, stringLabels } from './core/constants.js';
-import { createSong, effectiveTimeSignature, measureCapacity, measureContentTicks, normalizeSong, noteAt, uid } from './core/model.js';
+import { createSong, effectiveTimeSignature, isStaccato, measureCapacity, measureContentTicks, normalizeSong, noteAt, staccatoString, uid } from './core/model.js';
 import { SyncMap, buildTimeline, clickTicks, comparePos, isBlank, locateTick } from './core/timing.js';
 import { describeDuration, songToText } from './core/textTab.js';
 import { Editor } from './ui/editor.js';
@@ -292,7 +292,8 @@ function updateOverlay() {
     const note = noteAt(editor.beat(), c.s);
     const w = note ? Math.max(20, String(note.fret).length * 7 + 12) : 20;
     const pending = editor.pending && editor.pending.m === c.m && editor.pending.b === c.b && editor.pending.s === c.s;
-    add(loc.sys.index, rect(loc.pos.x - w / 2, y - 8.5, w, 17, 'tl-cursor-note' + (pending ? ' pending' : ''), 'rx="5"'));
+    const up = staccatoString(editor.beat()) === c.s ? 13.5 : 8.5; // around the staccato dot too
+    add(loc.sys.index, rect(loc.pos.x - w / 2, y - up, w, up + 8.5, 'tl-cursor-note' + (pending ? ' pending' : ''), 'rx="5"'));
   }
   layout.systems.forEach((sys) => {
     const svg = systemSvg(sys.index);
@@ -370,6 +371,7 @@ function updateToolbar() {
     dead: !!(note && note.dead),
     ghost: !!(note && note.ghost),
     harmonic: !!(note && note.harmonic),
+    staccato: isStaccato(beat),
     palmMute: !!beat.palmMute,
     strumDown: beat.strum === 'down',
     strumUp: beat.strum === 'up',
@@ -931,6 +933,10 @@ const COMMANDS = {
   ghost: () => flag('ghost'),
   harmonic: () => flag('harmonic'),
   bend: () => askBend(),
+  staccato: () => {
+    const err = editor.toggleStaccato();
+    if (err) toast(err);
+  },
   palmMute: () => editor.togglePalmMute(),
   strumDown: () => editor.toggleStrum('down'),
   strumUp: () => editor.toggleStrum('up'),
@@ -1088,7 +1094,10 @@ function handleKey(e) {
       flag('hammer');
       return true;
     case 's':
-      flag('slide');
+      shift ? COMMANDS.staccato() : flag('slide');
+      return true;
+    case '!': // the key it has in Guitar Pro
+      COMMANDS.staccato();
       return true;
     case 'b':
       {

@@ -2,7 +2,8 @@
 // beat, and how each string moves while it rings. Nothing here touches the page.
 
 import { TPQ, stringLabels } from '../core/constants.js';
-import { connectedNote, isHeld, previousNote } from '../core/timing.js';
+import { staccatoString } from '../core/model.js';
+import { connectedNote, isHeld, previousNote, ringOf } from '../core/timing.js';
 
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const lerp = (a, b, k) => a + (b - a) * k;
@@ -71,13 +72,16 @@ export const beatUnit = ([n, d]) => (d === 8 && n > 3 && n % 3 === 0 ? 1.5 : 4 /
 
 /**
  * { bars: [{ t, d, n, ts, unit, beat }], groups: [{ t, d, m, b, notes, strum }], rests: [{ t, d, duration, dotted }],
- *   mutes: [{ t, d }], labels: [{ t, d, text }], marks: [{ t, name }], by: notes of each string, length, strings, names }
+ *   mutes: [{ t, d }], dots: [{ t, d, s, n }], labels: [{ t, d, text }], marks: [{ t, name }], by: notes of each string,
+ *   length, strings, names }
  * A bar has its number `n`, its time signature `ts` where that is new (else null), the length of one beat
- * (`unit`) and how many beats came before it (`beat`). `mutes` are the stretches played with a palm mute.
+ * (`unit`) and how many beats came before it (`beat`). `mutes` are the stretches played with a palm mute, and
+ * `dots` the staccato beats, each with the string `s` that its dot goes over and the note `n` there (null when that
+ * string is only held).
  * A note is { t, d, s, f, text, bend, prebend, release, to, toFret, hammer, pull, soft, muted, dead, vibrato, ghost,
- * harmonic }, where `to` is which way it slides (1 up, -1 down) and `toFret` the fret it slides to (null when it
- * slides out), `hammer` joins it to the next note on its string without picking (a hammer-on, or a pull-off when
- * `pull` is set), and `soft` is a note reached by a hammer-on, pull-off or slide.
+ * harmonic }, where `d` is how long it sounds, `to` which way it slides (1 up, -1 down) and `toFret` the fret it
+ * slides to (null when it slides out), `hammer` joins it to the next note on its string without picking (a
+ * hammer-on, or a pull-off when `pull` is set), and `soft` is a note reached by a hammer-on, pull-off or slide.
  */
 export function playScore(song, timeline) {
   let beats = 0;
@@ -91,6 +95,7 @@ export function playScore(song, timeline) {
   const rests = [];
   const mutes = [];
   let muted = null; // the stretch of palm muted beats that is still going on
+  const dots = [];
   const labels = [];
   const marks = [];
   const by = song.tuning.map(() => []);
@@ -105,36 +110,25 @@ export function playScore(song, timeline) {
       if (!beat.palmMute) muted = null;
       else if (muted) muted.d = t + d - muted.t;
       else mutes.push((muted = { t, d }));
-      // Where a note goes at its end: which way it slides, and whether it joins the next one.
-      const leads = (n) => {
-        const next = n.slide || n.hammer ? connectedNote(song, m, b, n.string) : null;
-        return {
-          to: n.slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0,
-          toFret: n.slide && next ? next.note.fret : null,
-          hammer: !!(n.hammer && next),
-          pull: !!(n.hammer && next && next.note.fret < n.fret),
-        };
-      };
-      const picked = beat.notes.filter((n) => {
-        if (!isHeld(song, m, b, n)) return true;
-        const rings = by[n.string].at(-1);
-        rings.d += d;
-        Object.assign(rings, leads(n));
-        return false;
-      });
-      if (!picked.length) return;
-      const notes = picked.map((n) => {
+      const notes = beat.notes.filter((n) => !isHeld(song, m, b, n)).map((n) => {
         const prev = previousNote(song, m, b, n.string);
+        // Where it goes at its end: which way it slides, and whether it joins the next one.
+        const { ticks, end } = ringOf(song, timeline, m, b, n);
+        const { slide, hammer } = end.note;
+        const next = slide || hammer ? connectedNote(song, end.m, end.b, n.string) : null;
         const note = {
           t,
-          d,
+          d: ticks / TPQ,
           s: n.string,
           f: n.fret,
           text: n.dead ? 'x' : String(n.fret),
           bend: n.bend || 0,
           prebend: !!n.prebend,
           release: !!n.release,
-          ...leads(n),
+          to: slide ? (next ? Math.sign(next.note.fret - n.fret) : -1) : 0,
+          toFret: slide && next ? next.note.fret : null,
+          hammer: !!(hammer && next),
+          pull: !!(hammer && next && next.note.fret < n.fret),
           soft: !!(prev && (prev.note.hammer || prev.note.slide)),
           muted: !!beat.palmMute,
           dead: !!n.dead,
@@ -145,7 +139,9 @@ export function playScore(song, timeline) {
         by[n.string].push(note);
         return note;
       });
-      groups.push({ t, d, m, b, notes, strum: beat.strum || '' });
+      if (notes.length) groups.push({ t, d, m, b, notes, strum: beat.strum || '' });
+      const s = staccatoString(beat);
+      if (s >= 0) dots.push({ t, d, s, n: notes.find((n) => n.s === s) || null });
     });
   });
   return {
@@ -153,6 +149,7 @@ export function playScore(song, timeline) {
     groups,
     rests,
     mutes,
+    dots,
     labels,
     marks,
     by,

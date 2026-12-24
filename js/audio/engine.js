@@ -354,7 +354,7 @@ export class AudioEngine extends EventTarget {
     }
     src.connect(input);
     const end = when + dur;
-    if (!ev.muted) g.gain.setTargetAtTime(0, Math.max(when + attack, end - 0.01), 0.03);
+    if (!ev.muted || ev.short) g.gain.setTargetAtTime(0, Math.max(when + attack, end - 0.01), ev.short ? 0.015 : 0.03);
     const lfo = movePitch(ctx, src.playbackRate, ev, when, dur);
     if (lfo) this._track(lfo);
     src.start(when);

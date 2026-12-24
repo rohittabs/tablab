@@ -11,7 +11,8 @@
 //     strum?: 'down'|'up', text?: string, palmMute?: true }
 // Note
 //   { string: 0 (highest) .. n-1, fret: 0..36, hammer?, slide?, bend?: semitones (0.5 is a quarter
-//     bend), prebend?, release?, tie? (rings on from the beat before), vibrato?, dead?, ghost?, harmonic? }
+//     bend), prebend?, release?, tie? (rings on from the beat before), vibrato?, dead?, ghost?, harmonic?,
+//     staccato? (cut short) }
 // BackingTrack
 //   { fileName, offset: seconds in the recording where bar 1 starts, tempo: the recording's own tempo,
 //     tempoFrom?: 'audio' | 'guess' | 'beat' | 'file' | 'hand' | 'song', volume, syncPoints: [{ measure, time }] }.
@@ -30,7 +31,7 @@ export const VERSION = 1;
 
 const TEMPO_FROM = ['audio', 'guess', 'beat', 'file', 'hand', 'song'];
 
-export const NOTE_FLAGS = ['hammer', 'slide', 'vibrato', 'dead', 'ghost', 'harmonic', 'tie'];
+export const NOTE_FLAGS = ['hammer', 'slide', 'vibrato', 'dead', 'ghost', 'harmonic', 'tie', 'staccato'];
 
 export function uid() {
   const a = new Uint8Array(8);
@@ -114,6 +115,23 @@ export function noteAt(beat, string) {
 
 export function isRest(beat) {
   return beat.notes.length === 0;
+}
+
+/** Is any note of the beat played short? */
+export function isStaccato(beat) {
+  return beat.notes.some((n) => n.staccato);
+}
+
+/**
+ * The string that the staccato dot of a beat is drawn over, or -1. A beat has one dot, as in written music: over
+ * its highest short note, and higher up when the number on the next string is in the way.
+ */
+export function staccatoString(beat) {
+  const short = beat.notes.find((n) => n.staccato); // the notes are in order, the highest string first
+  if (!short) return -1;
+  let { string } = short;
+  while (noteAt(beat, string - 1)) string--;
+  return string;
 }
 
 export function isMeasureEmpty(measure) {

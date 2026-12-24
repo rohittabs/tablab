@@ -5,12 +5,13 @@ import { bendLabel } from '../core/bends.js';
 import { bendHeight, bendTop, clamp, lastAt, legatoLetter, rise, slideFret, swing } from './score.js';
 import { Dots, numberWidth } from './retro-dots.js';
 import { drawPick } from './retro-pick.js';
-import { MUTE_WIDE, drawBarNumber, drawMuteWord, drawRest, drawTime, restWidth, timeWidth } from './retro-signs.js';
+import { MUTE_WIDE, drawBarNumber, drawMuteWord, drawRest, drawStaccato, drawTime, restWidth, timeWidth } from './retro-signs.js';
 
 const HEAD = 16; // dots for the line with the title
 const FOOT = 13; // dots for the song along the bottom
 const PAD = 7; // dots between the start of a line and its first note
 const OVER = 14; // dots over the strings, for chord names and palm mutes
+const STACCATO = 4; // and more under those, when there is staccato on the highest string
 const UNDER = 13; // dots under them, for the beats and the strum arrows
 const EPS = 1e-6;
 
@@ -30,7 +31,8 @@ export class Screen extends Dots {
     const gaps = score.strings - 1;
     // Chord names share their row with P.M., and get one of their own when the two are in each other's way.
     this.extra = score.mutes.some((m) => score.labels.some((l) => l.t > m.t - 0.75 && l.t < m.t + m.d + 0.25)) ? 9 : 0;
-    const around = OVER + this.extra + UNDER;
+    this.over = OVER + (score.dots.some((dot) => dot.s === 0) ? STACCATO : 0);
+    const around = this.over + this.extra + UNDER;
     const close = gaps === 3 || this.extra ? 9 : 10; // the least there is between two strings
     const size = (rows) => Math.floor(Math.min(w / 120, h / (HEAD + FOOT + rows * (around + gaps * close))) * dpr);
     const rows = size(2) / dpr >= 1.25 ? 2 : 1;
@@ -41,7 +43,7 @@ export class Screen extends Dots {
     if (this.sp > 10 && space - this.sp * gaps < 3) this.sp--; // some air under the title
     const left = Math.max(0, space - this.sp * gaps);
     const pad = Math.max(Math.min(3, left), Math.floor(left / 2));
-    this.ry = Array.from({ length: rows }, (_, r) => HEAD + r * high + pad + this.extra + OVER); // the first string of each line
+    this.ry = Array.from({ length: rows }, (_, r) => HEAD + r * high + pad + this.extra + this.over); // the first string of each line
     this.x0 = score.names.some((name) => this.wide(name) > 5) ? 17 : 11;
     this.x1 = this.W - 3;
     for (const q of score.groups) for (const n of q.notes) n.face = face(n);
@@ -226,6 +228,7 @@ export class Screen extends Dots {
       for (const k of [-1, 1]) this.px(x + dots, y0 + deep / 2 + k * 4 - 1, 2, 2);
     }
 
+    this.letters = [];
     for (let i = Math.max(0, lastAt(score.groups, u.t0 - EPS * 3)); i < score.groups.length && score.groups[i].t < u.t1 - EPS; i++) {
       for (const n of score.groups[i].notes) this._ring(u, n, y0 + n.s * sp, a, live, right, o);
     }
@@ -234,10 +237,11 @@ export class Screen extends Dots {
       const x = Math.round(this.at(u, q.t));
       const on = live && q.t >= o.from - EPS && q.t <= t + EPS && t < q.t + q.d;
       // Room for all the numbers of a chord first, so none of them loses its edge to the next one.
-      const numbers = q.notes.map((n) => this._room(n, x, y0 + n.s * sp, on, u.tight, on && n.to ? slideFret(n, clamp((t - q.t) / q.d, 0, 1)) : n.f));
+      const numbers = q.notes.map((n) => this._room(n, x, y0 + n.s * sp, on, u.tight, on && n.to ? slideFret(n, clamp((t - q.t) / n.d, 0, 1)) : n.f));
       for (const write of numbers) write(a);
       if (q.strum) this._strum(q.strum, x, y0 + deep + 7, a);
     }
+    for (const dot of score.dots.filter(inLine)) drawStaccato(this, this.at(u, dot.t), y0 + dot.s * sp - (sp < 12 ? 7 : 8), a);
     this._words(u, y0, deep, a, right);
   }
 
@@ -249,7 +253,7 @@ export class Screen extends Dots {
     for (const l of score.labels.filter(inLine)) {
       const w = this.wide(l.text);
       const x = clamp(this.at(u, l.t) - w / 2, x0, Math.max(x0, x1 - w));
-      const y = y0 - OVER - this.extra;
+      const y = y0 - this.over - this.extra;
       this.off(x - 2, y, w + 4, 7);
       this.text(l.text, x, y, a);
       names.push([x, x + w]);
@@ -260,7 +264,7 @@ export class Screen extends Dots {
       if (to - from < EPS) continue;
       const x = Math.round(this.at(u, from)) - 3;
       const stop = Math.min(right, Math.round(this.at(u, to, true))) - 8; // before the next note
-      const y = y0 - OVER;
+      const y = y0 - this.over;
       drawMuteWord(this, x, y, a);
       mutes.push([x, Math.max(x + MUTE_WIDE, stop)]);
       if (stop < x + MUTE_WIDE + 4) continue; // over before the letters end
@@ -272,8 +276,9 @@ export class Screen extends Dots {
       const w = this.wide(mark.name) + 4;
       const x = Math.round(this.at(u, mark.t)) - 3;
       const free = (list) => x + w < x1 && list.every(([p, q]) => x + w + 1 < p || x - 2 > q);
-      const over = this.extra ? names : [...names, ...mutes];
-      const y = free(over) ? y0 - OVER - this.extra - 1 : free(strums) ? y0 + deep + 5 : null;
+      const top = y0 - this.over - this.extra - 1;
+      const letters = this.letters.filter((l) => l.y < top + 9).map((l) => [l.x - 4, l.x + 4]); // H and P
+      const y = free([...names, ...letters, ...(this.extra ? [] : mutes)]) ? top : free(strums) ? y0 + deep + 5 : null;
       if (y === null) continue; // it is at the top of the screen when it plays
       this.off(x - 1, y, w + 2, 9);
       this.px(x, y, w, 9, a);
@@ -314,6 +319,7 @@ export class Screen extends Dots {
       if (cx < right) {
         this.off(cx - 4, y - 18, 9, 9);
         this.text(legatoLetter(n), cx - 2, y - 17, a);
+        this.letters.push({ x: cx, y: y - 18 });
       }
     }
     if (n.to) { // a slash across the string, rising for a slide up, falling for a slide down
@@ -334,7 +340,7 @@ export class Screen extends Dots {
     const w = this.wide(text);
     const x = clamp(this.at(u, top) - w / 2, this.x0, this.x1 - w);
     const line = this.ry.findLast((y0) => y0 <= y);
-    const over = Math.max(line - OVER - 4, y - Math.round(bendHeight(n) * this.sp) - 10);
+    const over = Math.max(line - this.over - 4, y - Math.round(bendHeight(n) * this.sp) - 10);
     this.off(x - 1, over, w + 2, 8);
     this.text(text, x, over, a);
   }

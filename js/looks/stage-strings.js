@@ -3,7 +3,9 @@
 import { bendLabel } from '../core/bends.js';
 import { SLIDE, bendHeight, bendTop, clamp, lastAt, legatoLetter, lerp, rise, slideFret, swing, unroll } from './score.js';
 import { css } from './palettes.js';
-import { badgeSize, drawBadge, drawBars, drawMutes, drawRest, drawStrum, drawWords, numbers } from './stage-signs.js';
+import { badgeSize, drawBadge, drawBars, drawMutes, drawRest, drawStaccato, drawStrum, drawWords, numbers, staccatoReach } from './stage-signs.js';
+
+const DIAMOND = 1.35; // how much bigger than other notes a harmonic is
 
 export class Strings {
   /**
@@ -30,15 +32,17 @@ export class Strings {
   /** The rows from top to bottom: chord names, strings, strum arrows, palm mutes and the parts of the song. */
   _rows(h, head, tape, score) {
     const { gap, r, small } = this;
-    // Bends, H and P on the highest strings reach over them. A chord name in the same place makes room.
-    const { labels, groups } = score;
+    // Bends, H, P and staccato dots on the highest strings reach over them. A chord name in the same place makes room.
+    const { labels, groups, dots } = score;
     let reach = 0;
     let clash = 0;
-    for (const n of groups.flatMap((q) => q.notes)) {
-      const up = this._reach(n) - n.s * gap;
+    const sign = ({ t, d, s }, over) => {
+      const up = over - s * gap;
       reach = Math.max(reach, up);
-      if (up > clash && labels.some((l) => n.t < l.t + l.d + 0.4 && n.t + n.d > l.t - 0.4)) clash = up;
-    }
+      if (up > clash && labels.some((l) => t < l.t + l.d + 0.4 && t + d > l.t - 0.4)) clash = up;
+    };
+    for (const n of groups.flatMap((q) => q.notes)) sign(n, this._reach(n));
+    for (const dot of dots) sign(dot, staccatoReach(this));
     const line = small ? 12 : 17; // half a line of chord names
     const over = Math.max(gap * 0.95 + (small ? 0 : 4), clash + line);
     // P.M. shares the row of the strum arrows, unless one of them stands where the letters go.
@@ -88,14 +92,17 @@ export class Strings {
     };
     this.now = on(score.groups);
     const rest = this.now ? null : on(score.rests);
+    const dot = on(score.dots);
     const from = live ? t + 1e-5 : t;
     const shown = unroll(score.groups, from, to, loop);
     const rests = unroll(score.rests, from, to, loop);
+    const dots = unroll(score.dots, from, to, loop);
     // What is at the line fades as the next note or rest gets there.
     const next = Math.min(...[shown, rests].map((list) => list.find(([, at]) => at > t + 1e-5)?.[1] ?? 1e9));
     this.leave = clamp((this.along(next) - this.x - this.r * 0.7) / (this.r * 1.5), 0, 1);
     if (this.now) shown.unshift([this.now, this.now.t]);
     if (rest) rests.unshift([rest, rest.t]);
+    if (dot) dots.unshift([dot, dot.t]);
     this._spot(g);
     this._strings(g, rate);
     drawBars(g, this, to);
@@ -103,6 +110,7 @@ export class Strings {
     for (const [q, at] of shown) this._tails(g, q, at, rate);
     for (const [item, at] of rests) drawRest(g, this, item, Math.max(this.x, this.along(at)), item === rest ? this.leave : this._far(at));
     this._notes(g, shown, rate);
+    this._dots(g, dots, rate);
     drawWords(g, this, to);
     g.globalAlpha = 0.95;
     g.fillStyle = s.room.line;
@@ -121,10 +129,19 @@ export class Strings {
     return clamp((this.w - this.along(at)) / 50, 0, 1);
   }
 
-  /** How far a sounding note pushes its string, in pixels. */
+  /** How far a sounding note pushes its string, in pixels. A string that is let go early falls back. */
   _push(n) {
+    if (!n.bend && !n.vibrato) return 0;
     const { t, rate } = this.s;
-    return n.bend || n.vibrato ? -rise(n, clamp((t - n.t) / n.d, 0, 1), n.d / rate) * this.gap : 0;
+    const over = (t - n.t - n.d) / rate;
+    return -rise(n, clamp((t - n.t) / n.d, 0, 1), n.d / rate) * this.gap * clamp(1 - over / 0.08, 0, 1);
+  }
+
+  /** How big a note is drawn, `age` seconds after it was played or null before that: it swells when it is struck. */
+  _size(n, age) {
+    if (age === null || this.s.calm) return this.r;
+    const swell = 1.18 + 0.7 * Math.exp(-age * 11);
+    return this.r * (n.soft ? Math.min(swell, 1.18) : swell); // no pick strikes it, so it lands softly
   }
 
   /** The spotlight that falls on the place where the notes are played. */
@@ -296,20 +313,16 @@ export class Strings {
   }
 
   _notes(g, shown, rate) {
-    const { t, live, calm } = this.s;
-    const { x, r } = this;
+    const { t, live } = this.s;
     for (const [q, at] of shown) {
       const on = live && q === this.now && at <= t;
-      const age = on ? (t - at) / rate : 0;
       const seen = on ? this.leave : this._far(at);
-      const size = r * (on && !calm ? 1.18 + 0.7 * Math.exp(-age * 11) : 1);
-      const px = on ? x : this.along(at);
+      const px = on ? this.x : this.along(at);
       const discs = q.notes.map((n) => ({
         n,
         px,
         py: this.y(n.s) + (on ? this._push(n) : 0),
-        // A note reached by a hammer-on, pull-off or slide is not picked, so it lands softly.
-        r: n.soft ? Math.min(size, r * 1.18) : size,
+        r: this._size(n, on ? (t - at) / rate : null),
         text: this._text(n, on ? clamp((t - at) / n.d, 0, 1) : 0),
         alpha: seen * (n.ghost ? 0.78 : n.muted || n.dead ? 0.94 : 1),
       }));
@@ -317,6 +330,17 @@ export class Strings {
       for (const disc of discs) this._disc(g, disc);
       for (const disc of discs) this._number(g, disc);
       if (q.strum) drawStrum(g, this, px, q.strum, seen);
+    }
+  }
+
+  /** The staccato dots, each over its note, or over a string that is held and let go early. */
+  _dots(g, dots, rate) {
+    const { t, live } = this.s;
+    for (const [{ s, n }, at] of dots) {
+      const on = live && at <= t;
+      const y = this.y(s) + (n && on ? this._push(n) : 0);
+      const r = n ? this._size(n, on ? (t - at) / rate : null) * (n.harmonic ? DIAMOND : 1) : this.r;
+      drawStaccato(g, this, on ? this.x : this.along(at), y, r, on ? this.leave : this._far(at));
     }
   }
 
@@ -332,10 +356,10 @@ export class Strings {
     g.fillStyle = this.s.room.disc;
     g.beginPath();
     if (n.harmonic) { // harmonics are diamonds, as in written music
-      g.moveTo(px - r * 1.35 - wide, py);
-      g.lineTo(px, py - r * 1.35);
-      g.lineTo(px + r * 1.35 + wide, py);
-      g.lineTo(px, py + r * 1.35);
+      g.moveTo(px - r * DIAMOND - wide, py);
+      g.lineTo(px, py - r * DIAMOND);
+      g.lineTo(px + r * DIAMOND + wide, py);
+      g.lineTo(px, py + r * DIAMOND);
       g.closePath();
     } else g.roundRect(px - r - wide, py - r, 2 * (r + wide), 2 * r, r);
     g.fill();

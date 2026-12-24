@@ -58,7 +58,7 @@ test('a loop is written out again and again, and nothing outside it shows up', (
 
 test('palm mutes, rests, bar numbers and time signatures are there for the themes to draw', () => {
   const score = scoreOf(every);
-  assert.deepEqual(score.bars.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  assert.deepEqual(score.bars.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   assert.deepEqual(score.bars.filter((b) => b.ts).map((b) => `${b.n}: ${b.ts.join('/')}`), ['1: 4/4', '8: 3/4', '9: 6/8', '10: 12/8', '11: 4/4']);
   // One stretch for beats that follow each other, also over a bar line.
   assert.deepEqual(score.mutes.slice(0, 4).map(({ t, d }) => [t, d]), [[0, 3], [4, 0.5], [5, 0.5], [6.5, 2.5]]);
@@ -70,6 +70,26 @@ test('palm mutes, rests, bar numbers and time signatures are there for the theme
   const held = every.measures.at(-1).beats[0];
   assert.ok(held.notes.every((n) => n.tie));
   near([...score.rests, ...score.groups].reduce((sum, x) => sum + x.d, 0) + 4, score.length, 'beats without the bar that is held');
+});
+
+test('a staccato beat has one dot, and its notes are shown as long as they sound', () => {
+  const score = scoreOf(every);
+  const from = score.bars[12].t;
+  assert.deepEqual(score.dots.map((dot) => [dot.t - from, dot.s]), [[0, 2], [0.5, 2], [1, 0], [1.5, 0], [2, 5], [3, 0]]);
+  for (const dot of score.dots) {
+    const q = score.groups.find((g) => Math.abs(g.t - dot.t) < 1e-6);
+    assert.ok(q.notes.includes(dot.n) && dot.n.s === dot.s, 'the dot is over a note');
+    near(dot.n.d, q.d / 2, 'half as long');
+  }
+  const [long, short] = score.groups.find((g) => Math.abs(g.t - from - 2) < 1e-6).notes;
+  near(long.d, short.d * 2, 'the note over it is not cut short');
+  // A dot on a beat that only holds the note is over nothing that is picked there.
+  const song = createSong({ measures: 1 });
+  song.measures[0].beats = [{ string: 2, fret: 5 }, { string: 2, fret: 5, tie: true, staccato: true }].map((n) => ({ ...createBeat(4), notes: [n] }));
+  const held = scoreOf(normalizeSong(song));
+  assert.deepEqual(held.dots, [{ t: 1, d: 1, s: 2, n: null }]);
+  assert.equal(held.groups.length, 1);
+  near(held.groups[0].notes[0].d, 1.5, 'let go half way through the second beat');
 });
 
 test('a stretch is cut at the edges of a loop, and comes round again', () => {

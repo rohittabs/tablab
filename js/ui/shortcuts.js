@@ -36,6 +36,7 @@ export const SHORTCUTS = [
       [['X'], 'Dead (muted) note'],
       [['G'], 'Ghost note'],
       [['N'], 'Natural harmonic'],
+      [['Shift', 'S'], 'Staccato: cut the note short (also !, as in Guitar Pro)'],
       [['P'], 'Palm mute'],
       [['D', 'U'], 'Down or up strum'],
       [['Shift', 'T'], 'Chord name or text above the beat'],

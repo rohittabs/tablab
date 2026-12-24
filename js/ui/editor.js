@@ -5,7 +5,7 @@ import { BEND_SHAPES, applyBend, bendShape } from '../core/bends.js';
 import { DURATIONS, MAX_FRET } from '../core/constants.js';
 import {
   beatTicks, clone, createBeat, createMeasure, effectiveTimeSignature, fitDuration,
-  isMeasureEmpty, isRest, measureCapacity, measureContentTicks, noteAt, pitchOf,
+  isMeasureEmpty, isRest, isStaccato, measureCapacity, measureContentTicks, noteAt, pitchOf,
 } from '../core/model.js';
 import { comparePos, soundingPitch } from '../core/timing.js';
 
@@ -346,6 +346,7 @@ export class Editor {
       delete note.tie;
     } else {
       note = { string: c.s, fret };
+      if (!isRest(beat) && beat.notes.every((n) => n.staccato)) note.staccato = true; // the whole chord is short
       beat.notes.push(note);
       beat.notes.sort((a, b) => a.string - b.string);
     }
@@ -600,6 +601,21 @@ export class Editor {
     const [note] = this.targetNotes();
     const next = note ? (BEND_SHAPES.indexOf(bendShape(note)) + 1) % BEND_SHAPES.length : 0;
     return this.setBend((note && note.bend) || 2, BEND_SHAPES[next]);
+  }
+
+  /** Staccato is for whole beats, as its dot is: every string that is played there is cut short, or none is. */
+  toggleStaccato() {
+    const notes = [];
+    this._eachTargetBeat((beat) => notes.push(...beat.notes));
+    if (!notes.length) return 'Type a fret number first, then add the staccato.';
+    const on = !isStaccato(this.beat());
+    this.commit();
+    for (const n of notes) {
+      if (on) n.staccato = true;
+      else delete n.staccato;
+    }
+    this._changed('edit');
+    return null;
   }
 
   togglePalmMute() {

@@ -184,6 +184,7 @@
 
   [data-look="stage"] .tl-section { font-family: var(--mark); font-weight: 400; font-size: 12px; }
   [data-look="retro"] .tl-fret { font-size: 15px; font-weight: 700; }
+  [data-look="retro"] .tl-staccato { transform: translateY(-.7px); }
   [data-look="retro"] .tl-text { font-size: 14px; }
   [data-look="retro"] :is(.tl-fx, .tl-hp, .tl-num, .tl-strname, .tl-tuplet) { font-size: 12px; }
   [data-look="retro"] .tl-section { font-size: 13px; }
